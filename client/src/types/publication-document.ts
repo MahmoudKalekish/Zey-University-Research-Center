@@ -81,6 +81,7 @@ export interface ManagedPublication {
   title: string;
   workflowStatus: WorkflowStatus;
   reviewNote?: string | null;
+  doi?: string | null;
 }
 export const isProcessing = (status?: ProcessingStatus) =>
   status === "PENDING" || status === "PROCESSING";

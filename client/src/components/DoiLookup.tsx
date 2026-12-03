@@ -9,6 +9,8 @@ export interface DoiMetadata {
   venue?: string;
   /** Crossref may supply YYYY or YYYY-MM rather than a complete date. */
   publicationDate?: string;
+  contributorNames?: string[];
+  type?: string;
 }
 
 export function DoiLookup({
@@ -117,7 +119,12 @@ export function DoiLookup({
                 <dd>{preview.publicationDate}</dd>
               </>
             )}
+            {preview.type && <><dt>Publication type</dt><dd>{preview.type.toLowerCase().replaceAll("_", " ")}</dd></>}
           </dl>
+          {!preview.abstract && <p className="field-hint">Crossref did not provide an abstract. A DOI catalogue entry can leave it blank, or you can add a sourced description.</p>}
+          {preview.publicationDate && preview.publicationDate.length < 10 && <p className="field-hint">Crossref supplied only {preview.publicationDate.length === 4 ? "a year" : "a month and year"}. Applying metadata preserves that date precision.</p>}
+          {!preview.publicationDate && <p className="field-hint">Crossref did not provide a usable publication date. Enter the known date and its precision manually.</p>}
+          {preview.contributorNames?.length ? <p><strong>Credited authors:</strong> {preview.contributorNames.join("; ")}</p> : null}
           <p>
             Apply uses the available preview fields. Review any existing values
             before continuing.

@@ -86,3 +86,7 @@ Plan approved for execution through user's recommended-approach selection and de
 - Ruling: preserve and label recognizable demo records rather than destructively replace user data.
 - Ruling: retain manually entered ORCID as self-reported; OAuth setup requires external credentials and was not represented as complete.
 - User's final steering: stop executing/installing/migrating; user will perform those steps. All further work was source/document editing and static inspection. Final tests, Prisma generation, third migration, SMTP/browser acceptance and application data import are intentionally unexecuted. Use docs/FEEDBACK_FIXES_AND_TESTING.md for precise handover.
+
+## Approved DOI workflow follow-up
+
+User confirmed the reported DOI is 10.1038/nphys1170 and explicitly approved direct administrator publication of DOI catalogue entries without local PDFs, with researcher submissions still requiring administrator review. Source inspection via Crossref confirmed a month-only January 2009 date and no abstract. Added source changes for date precision storage/forms/public display, available author/type import and missing-field explanations, direct admin publication, DOI-only researcher submissions, and continued processing requirements for attached PDFs. Added regression cases without execution, honoring the standing no-run/no-install/no-migration instruction. See the main feedback guide for migration 20261203200000_publication_date_precision and manual steps.

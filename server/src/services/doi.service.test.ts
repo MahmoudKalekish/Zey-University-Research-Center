@@ -21,7 +21,7 @@ describe("Crossref DOI metadata preview", () => {
           "container-title": ["Journal"],
           published: { "date-parts": [[2024, 2, 29]] },
           URL: "http://evil.test",
-          author: [{ given: "Unneeded" }],
+          author: [{ given: "Markus", family: "Aspelmeyer" }],
         }),
       );
     vi.stubGlobal("fetch", fetcher);
@@ -31,6 +31,7 @@ describe("Crossref DOI metadata preview", () => {
       abstract: "Abstract & text",
       venue: "Journal",
       publicationDate: "2024-02-29",
+      contributorNames: ["Markus Aspelmeyer"],
       externalUrl: "https://doi.org/10.1000/test",
     });
     expect(fetcher).toHaveBeenCalledWith(
@@ -123,5 +124,20 @@ describe("Crossref DOI metadata preview", () => {
       status: 422,
     });
     expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe("DOI date completeness", () => {
+  it("uses a full publication date when the preferred field contains only a year", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({
+      published: { "date-parts": [[2009]] },
+      "published-print": { "date-parts": [[2009, 1]] },
+      "published-online": { "date-parts": [[2008, 12, 21]] },
+    })));
+    expect((await lookupDoi("10.1038/nphys1170")).publicationDate).toBe("2008-12-21");
+  });
+  it("retains month precision and does not invent the first day for month-only source dates", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({ published: { "date-parts": [[2009, 1]] } })));
+    expect((await lookupDoi("10.1038/nphys1170")).publicationDate).toBe("2009-01");
   });
 });

@@ -5,6 +5,7 @@ import type {
 } from "@prisma/client";
 import {
   assertPublicationPublishable,
+  assertPublicationSource,
   buildPublicationTransitionData,
   canTransitionPublication,
 } from "../domain/publication-workflow.js";
@@ -16,6 +17,8 @@ interface LifecyclePublication {
   document: { status: DocumentProcessingStatus } | null;
   title: string;
   abstract: string;
+  doi?: string | null;
+  contributorNames?: string[];
   keywords: string[];
   authorAttestedAt: Date | null;
   _count: { authors: number; areas: number };
@@ -51,33 +54,25 @@ export function createPublicationLifecycleService(
           "This publication lifecycle transition is not allowed",
         );
       }
-      if (to === "PUBLISHED") assertPublicationPublishable(publication);
-      if (
-        to === "READY_FOR_REVIEW" &&
-        publication.document?.status !== "READY"
-      ) {
-        throw new HttpError(
-          409,
-          "A successfully processed PDF is required before submitting for review",
-        );
-      }
+      if (to === "PUBLISHED") assertPublicationPublishable(publication, role);
+      if (to === "READY_FOR_REVIEW") assertPublicationSource(publication);
       if (to === "READY_FOR_REVIEW" || to === "PUBLISHED") {
         if (!confirmed)
           throw new HttpError(422, "Confirm the publication checklist first.");
         if (
           publication.title.trim().length < 3 ||
-          publication.abstract.trim().length < 20
+          (publication.abstract.trim().length < 20 && !(publication.doi && publication.abstract.trim().length === 0))
         )
           throw new HttpError(
             422,
             "Add a title (at least 3 characters) and a short description (at least 20 characters).",
           );
-        if (!publication._count.areas || !publication._count.authors)
+        if (!publication._count.areas || (!publication._count.authors && !publication.contributorNames?.length))
           throw new HttpError(
             422,
             "Choose at least one research area and list at least one author.",
           );
-        if (to === "PUBLISHED" && !publication.authorAttestedAt)
+        if (to === "PUBLISHED" && publication.workflowStatus === "READY_FOR_REVIEW" && !publication.authorAttestedAt)
           throw new HttpError(
             409,
             "Return the publication to draft and collect the author declaration before publishing.",

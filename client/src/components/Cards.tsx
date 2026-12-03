@@ -89,7 +89,7 @@ export function PublicationCard({ x }: { x: Publication }) {
   return (
     <Link className="publication-row" to={`/publications/${x.slug}`}>
       <div className="pub-date">
-        <strong>{new Date(x.publicationDate).getFullYear()}</strong>
+        <strong>{new Date(x.publicationDate).getUTCFullYear()}</strong>
         <span>{x.type.replaceAll("_", " ")}</span>
       </div>
       <div>

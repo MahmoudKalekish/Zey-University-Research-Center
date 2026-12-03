@@ -198,6 +198,7 @@ model Publication {
   slug String @unique
   abstract String @db.Text
   publicationDate DateTime
+  publicationDatePrecision String @default("DAY")
   doi String? @unique
   venue String
   keywords String[]

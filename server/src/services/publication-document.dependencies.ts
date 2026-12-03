@@ -64,7 +64,10 @@ export const publicationDocumentDependencies: RouteDependencies = {
             workflowStatus: expectedStatus,
             ...(data.workflowStatus === "PUBLISHED" ||
             data.workflowStatus === "READY_FOR_REVIEW"
-              ? { document: { is: { status: "READY" } } }
+              ? { OR: [
+                  { document: { is: { status: "READY" } } },
+                  { document: { is: null }, doi: { not: null } },
+                ] }
               : {}),
           },
           data,

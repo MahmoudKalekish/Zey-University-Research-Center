@@ -32,8 +32,8 @@ describe("publication workflow", () => {
     expect(canTransitionPublication("ARCHIVED", "DRAFT", "ADMIN")).toBe(true);
   });
 
-  it("rejects invalid lifecycle jumps", () => {
-    expect(canTransitionPublication("DRAFT", "PUBLISHED", "ADMIN")).toBe(false);
+  it("allows direct administrator publication while rejecting invalid researcher jumps", () => {
+    expect(canTransitionPublication("DRAFT", "PUBLISHED", "ADMIN")).toBe(true);
     expect(canTransitionPublication("DRAFT", "ARCHIVED", "RESEARCHER")).toBe(
       false,
     );

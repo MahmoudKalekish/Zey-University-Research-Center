@@ -101,3 +101,22 @@ describe("publication lifecycle orchestration", () => {
     ).rejects.toMatchObject({ status: 404 });
   });
 });
+
+describe("DOI catalogue publication", () => {
+  it("lets an admin publish a DOI-only draft directly without an uploaded PDF or author attestation", async () => {
+    const {service,repository}=setup("DRAFT",null);
+    repository.find.mockResolvedValueOnce({...await repository.find(),doi:"10.1038/nphys1170",abstract:"",authorAttestedAt:null} as any);
+    await expect(service.transition("paper","PUBLISHED","admin","ADMIN",undefined,true)).resolves.toMatchObject({workflowStatus:"PUBLISHED"});
+  });
+  it("lets a researcher submit a DOI-only record for review, but never publish it", async () => {
+    const {service,repository}=setup("DRAFT",null);
+    repository.find.mockResolvedValueOnce({...await repository.find(),doi:"10.1038/nphys1170",abstract:""} as any);
+    await expect(service.transition("paper","READY_FOR_REVIEW","author","RESEARCHER",undefined,true)).resolves.toMatchObject({workflowStatus:"READY_FOR_REVIEW"});
+    await expect(service.transition("paper","PUBLISHED","author","RESEARCHER",undefined,true)).rejects.toMatchObject({status:409});
+  });
+  it("does not let a DOI bypass processing for an attached failed PDF", async () => {
+    const {service,repository}=setup("DRAFT","FAILED");
+    repository.find.mockResolvedValueOnce({...await repository.find(),doi:"10.1038/nphys1170"} as any);
+    await expect(service.transition("paper","PUBLISHED","admin","ADMIN",undefined,true)).rejects.toMatchObject({status:409});
+  });
+});

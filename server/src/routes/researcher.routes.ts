@@ -101,11 +101,14 @@ researcherRouter.put(
     const { areaIds, ...data } = z
       .object({
         title: z.string().trim().min(3).optional(),
-        abstract: z.string().trim().min(20).optional(),
+        abstract: z.string().trim().max(20000).refine(value => value.length === 0 || value.length >= 20).optional(),
         venue: z.string().min(2).optional(),
         keywords: z.array(z.string()).optional(),
         areaIds: z.array(z.string()).min(1).max(8).optional(),
         publicationDate: z.coerce.date().optional(),
+        publicationDatePrecision: z.enum(["DAY","MONTH","YEAR"]).optional(),
+        contributorNames: z.array(z.string().trim().min(2).max(150)).max(100).optional(),
+        type: z.enum(["JOURNAL_ARTICLE","CONFERENCE_PAPER","BOOK_CHAPTER","THESIS","REPORT","DATASET"]).optional(),
         doi: z.string().trim().transform(v => v ? normalizeDoi(v) : null).nullable().optional(),
         externalUrl: z.string().url().nullable().optional(),
       })

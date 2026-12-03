@@ -142,6 +142,20 @@ describe.skipIf(!enabled)("identity, classifications and project database/HTTP a
     expect(await prisma.researcherApplication.count({ where: { userId: { in: userIds } } })).toBe(0);
   });
 
+  it("publishes administrator DOI-only catalogue records with month precision and no invented abstract or PDF", async () => {
+    const created = await http.post("/api/admin/publications").auth(adminToken, {type:"bearer"}).send({
+      title:`DOI-only catalogue ${suffix}`, abstract:"", doi:`10.5555/catalogue-${suffix}`,
+      publicationDate:"2009-01-01", publicationDatePrecision:"MONTH", venue:"Acceptance journal",
+      type:"JOURNAL_ARTICLE", contributorNames:["Source Author"], areaIds:[areaId], authorIds:[],
+    }).expect(201);
+    publicationIds.push(created.body.id);
+    await http.post(`/api/admin/publications/${created.body.id}/publish`).auth(adminToken,{type:"bearer"}).send({confirmed:true}).expect(200);
+    const visible = await http.get(`/api/publications/${created.body.slug}`).expect(200);
+    expect(visible.body).toMatchObject({abstract:"",publicationDatePrecision:"MONTH",workflowStatus:"PUBLISHED",contributorNames:["Source Author"]});
+    expect(visible.body.documentCapabilities.canRead).toBe(false);
+    expect(visible.body.documentCapabilities.canSummarize).toBe(false);
+  });
+
   it("makes project submissions retry-safe, private until review, and protects publication ownership", async () => {
     const key = randomUUID();
     const payload = { title: `Acceptance sensors ${suffix}`, description: "Documented campus sensor comparison study", abstract: "This project compares sensor placements using reproducible observations and documented evaluation methods.", objectives: ["Compare sensor placements"], startDate: "2026-12-01", status: "PLANNED", areaIds: [areaId] };

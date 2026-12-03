@@ -103,3 +103,24 @@ describe("document management", () => {
     ).toBeTruthy();
   });
 });
+
+describe("DOI catalogue controls", () => {
+  it("lets an administrator publish a DOI-only draft without a self-review submission", async () => {
+    vi.mocked(api).mockImplementation(async (_path, options) => options?.method === "POST" ? {...publication,doi:"10.1038/nphys1170",workflowStatus:"PUBLISHED"} : null);
+    render(<PublicationDocumentPanel publication={{...publication,doi:"10.1038/nphys1170"}} canPublish onChanged={vi.fn()} />);
+    await screen.findByText("No PDF uploaded yet.");
+    expect(screen.queryByRole("button",{name:"Submit for review"})).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button",{name:"Publish"}));
+    await waitFor(()=>expect(api).toHaveBeenCalledWith("/admin/publications/paper/publish",expect.objectContaining({method:"POST"})));
+  });
+  it("keeps researcher DOI submissions under administrator review", async () => {
+    vi.mocked(api).mockImplementation(async (_path, options) => options?.method === "POST" ? {...publication,doi:"10.1038/nphys1170",workflowStatus:"READY_FOR_REVIEW"} : null);
+    render(<PublicationDocumentPanel publication={{...publication,doi:"10.1038/nphys1170"}} canPublish={false} onChanged={vi.fn()} />);
+    await screen.findByText("No PDF uploaded yet.");
+    expect(screen.queryByRole("button",{name:"Publish"})).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button",{name:"Submit for review"}));
+    await waitFor(()=>expect(api).toHaveBeenCalledWith("/researcher/publications/paper/submit",expect.objectContaining({method:"POST"})));
+  });
+});

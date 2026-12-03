@@ -140,8 +140,11 @@ export const publicationSchema = z.object({
   abstract: z
     .string()
     .trim()
-    .min(20, "Abstract must contain at least 20 characters"),
+    .max(20000)
+    .refine(value => value.length === 0 || value.length >= 20, "Provide at least 20 characters, or leave the unavailable abstract blank for a DOI record")
+    .default(""),
   publicationDate: z.coerce.date(),
+  publicationDatePrecision: z.enum(["DAY", "MONTH", "YEAR"]).default("DAY"),
   doi: z.string().trim().transform(v => v ? normalizeDoi(v) : null).nullable().optional(),
   venue: z
     .string()
@@ -161,10 +164,9 @@ export const publicationSchema = z.object({
   featured: z.boolean().default(false),
   projectId: z.string().nullable().optional(),
   areaIds: z.array(z.string()).default([]),
-  authorIds: z.array(z.string()).min(1),
+  authorIds: z.array(z.string()).max(100).default([]),
 });
 export const researcherPublicationDraftSchema = publicationSchema.omit({
-  contributorNames: true,
   authorIds: true,
   pdfUrl: true,
   featured: true,

@@ -87,7 +87,8 @@ Internal project numbers are not DOIs or RAiDs. [RAiD](https://documentation.rai
 - Canonical DOI uniqueness is enforced in PostgreSQL; migration normalizes supported legacy forms and stops on collisions or invalid legacy data.
 - Researchers and admins can look up a DOI using Crossref, preview metadata and explicitly apply it. Entered data is not overwritten just by looking it up.
 - Lookup uses a fixed Crossref host, bounded response/timeouts and clear not-found/unavailable errors. A DOI outside Crossref can still be entered manually if valid.
-- Partial publication dates are not converted into invented exact dates.
+- Month-only and year-only publication dates fill the form with the matching precision. The public view and assistant preserve that precision; no exact day is claimed when the source provides none.
+- DOI lookup also imports credited author names and supported publication type. Missing Crossref abstracts are identified explicitly and may remain blank for DOI catalogue entries.
 - DOI links resolve through `https://doi.org/`. The application never invents or registers a DOI.
 - ORCID supports official URLs and bare identifiers, checks the checksum and stores the canonical hyphenated value uniquely.
 - ORCID links are labeled **self-reported**. An entered checksum-valid identifier does not establish ownership. OAuth-based authenticated ORCID linking is not enabled and would require ORCID client configuration.
@@ -135,6 +136,7 @@ The new migrations are:
 4. `20261203170000_doctor_profile_titles`: adds **Dr.** to the five previously imported plain profile names; new import fixtures already include the title. Existing custom names are preserved.
 5. `20261203180000_application_choices_and_simplification`: adds department/program choices and defaults for the retired narrative columns without deleting old applications.
 6. `20261203190000_correct_institution_department_hierarchy`: repairs parent/department mappings and uniqueness; retires legacy subunits from new institution selections while retaining their history.
+7. `20261203200000_publication_date_precision`: preserves exact-date, month/year or year-only publication precision. Existing entered dates retain DAY precision.
 
 If migration reports duplicate emails/DOIs/ORCIDs or invalid legacy values, stop and review the affected records. Do not use `migrate reset`, delete identities or mark everything verified to bypass the error. The migrations use transactions, and collision handling deliberately requires an explicit ownership/data decision.
 
@@ -223,12 +225,12 @@ Use your existing administrator email/password. In the original demo these were 
 
 ### Publications and identifiers
 
-- [ ] Draft can be saved without free-text keywords; submission still requires a research area, author confirmation and processed PDF.
+- [ ] Draft can be saved without free-text keywords; submission requires a research area, author confirmation and either a valid DOI or a processed PDF. A missing source abstract can remain blank for a DOI entry.
 - [ ] Valid DOI and official DOI URL normalize identically; equivalent duplicate is blocked.
-- [ ] Crossref lookup shows a preview and applies only when requested. Test a missing DOI/network failure too.
+- [ ] Crossref lookup shows a preview and applies only when requested. Test `10.1038/nphys1170`: month precision January 2009, credited author Markus Aspelmeyer and no fabricated abstract. Test a missing DOI/network failure too.
 - [ ] Valid checksum ORCID saves and links correctly; invalid checksum is rejected.
 - [ ] Editing DOI on a draft saves; clearing optional DOI/ORCID works.
-- [ ] Publication workflow still enforces ownership, review, PDF access and publication status.
+- [ ] Researchers can submit DOI-only records for administrator review, but cannot publish them. Administrators can publish saved drafts directly after confirming the metadata. PDF access and analysis still require an authorized user and an uploaded, processed PDF.
 - [ ] Source-backed draft displays the complete credited author byline; demo records are labeled.
 
 ### Email and data
@@ -301,3 +303,32 @@ After applying pending migrations and regenerating Prisma, restart the applicati
 ### Admin dropdown-management visual update
 
 Restyled the catalogue screen with a compact category toolbar, separate option editor and saved-options panel, consistent styled selects, properly aligned Active checkbox, aligned list rows, Active/Retired badges, parent-institution captions, compact edit/delete actions and inline delete confirmation. The layout stacks on smaller screens, wraps long names, and keeps keyboard focus visible. No database migration or additional dependency is required. Runtime tests and visual browser verification were not run, as requested; refresh the admin dashboard to review the updated styling.
+
+### DOI metadata and administrator publication follow-up
+
+Approved workflow: an administrator can publish a saved draft directly, including a DOI-linked catalogue record with no local PDF. Researchers can use the same DOI lookup and submit such records for administrator review; their publish action remains forbidden. Author/attribution confirmation, title, date, venue, research-area classification and credited authors are still required. Credited source names can satisfy the author requirement without inventing directory profiles. A blank abstract is permitted for a DOI record; short filler descriptions are not accepted.
+
+If a PDF is attached, it must finish processing successfully before publication, even if a DOI is present. An unavailable local PDF cannot be silently published as ready. DOI-only entries show metadata/source links but have no PDF read, document summary or document-Q&A capability. Administrator approval of catalogue metadata does not create an author-consent timestamp; reviewed researcher submissions retain their author declaration requirement.
+
+The reported test DOI was `https://doi.org/10.1038/nphys1170`. Its [Crossref record](https://api.crossref.org/works/10.1038/nphys1170) supplies the title *Measured measurement*, Nature Physics, Markus Aspelmeyer and January 2009, with no abstract. The old date input silently ignored the month-only date. Updated forms choose Month and year precision and fill January 2009; the absence of an abstract is explained in the preview. If other Crossref publication-date fields provide a valid full date, lookup prefers a more complete publication date over a partial one. It does not substitute registration/indexing dates.
+
+`publicationDatePrecision` stores DAY, MONTH or YEAR. The existing DateTime column remains for database filters; month/year values use an internal date anchor with the explicit precision flag. Public display and assistant metadata do not present the anchor's unspecified parts as actual publication dates.
+
+Apply pending migrations and regenerate Prisma before testing this revision:
+
+```bash
+npm run db:generate
+npm exec -w server -- prisma migrate deploy
+```
+
+Restart the application. On the administrator account:
+
+1. Open an existing DRAFT with the test DOI, or add a new publication if that DOI is not already recorded.
+2. Enter the DOI under DOI for metadata lookup → Look up DOI → Apply metadata.
+3. Confirm month/year precision and January 2009, the credited source author and journal. Leave the unavailable abstract blank if no sourced description is available.
+4. Select a research area and save. New records can be reopened with Edit after saving.
+5. In Publish and optional PDF, confirm the publication details and press Publish. No local PDF or self-submission for review is required.
+6. Check the public record: the date is January 2009 and the DOI source link is visible. PDF analysis actions remain absent.
+7. With a researcher account, repeat on a separate test record: Submit for review is available, Publish is not. Only the administrator can make it public.
+
+Unit/component regressions and a dedicated-database acceptance case were added for month precision, missing metadata, DOI-only administrator publication, researcher review and failed-PDF blocking. No app, tests, installs or migrations were run for these changes, following the user's instruction. The Crossref API was read through the web tool to inspect the exact supplied DOI.

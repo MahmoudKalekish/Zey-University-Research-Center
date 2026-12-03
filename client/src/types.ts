@@ -66,6 +66,7 @@ export type Publication = {
   slug: string;
   abstract: string;
   publicationDate: string;
+  publicationDatePrecision?: "DAY" | "MONTH" | "YEAR";
   doi?: string;
   venue: string;
   keywords: string[];

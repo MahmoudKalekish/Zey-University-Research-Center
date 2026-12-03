@@ -1,3 +1,4 @@
+import { formatPublicationDate } from "../services/publication-date";
 import { useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { PublicationSummary } from "../components/PublicationSummary";
@@ -216,7 +217,7 @@ export function PublicationDetail() {
           </div>
           {pdfError && <p role="alert">{pdfError}</p>}
           <h2>Abstract</h2>
-          <p>{x.abstract}</p>
+          <p>{x.abstract || "An abstract was not provided for this DOI catalogue entry."}</p>
           {x.documentRestricted ? (
             <section className="document-card">
               <h2>Restricted document</h2>
@@ -243,9 +244,7 @@ export function PublicationDetail() {
           <p>
             <b>Published</b>
             <br />
-            {new Date(x.publicationDate).toLocaleDateString("en", {
-              dateStyle: "long",
-            })}
+            {formatPublicationDate(x.publicationDate, x.publicationDatePrecision)}
           </p>
           <p>
             <b>Journal / conference</b>

@@ -1,3 +1,4 @@
+import { datePrecision, dateInputValue, storedPublicationDate, type PublicationDatePrecision } from "../services/publication-date";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
@@ -16,6 +17,9 @@ interface DraftForm {
   doi: string;
   areaIds: string[];
   publicationDate: string;
+  publicationDatePrecision: PublicationDatePrecision;
+  contributorNames: string[];
+  externalUrl: string | null;
   type: string;
 }
 const emptyDraft = (): DraftForm => ({
@@ -27,6 +31,7 @@ const emptyDraft = (): DraftForm => ({
   areaIds: [],
   publicationDate: new Date().toISOString().slice(0, 10),
   type: "JOURNAL_ARTICLE",
+  publicationDatePrecision: "DAY", contributorNames: [], externalUrl: null,
 });
 export function ResearcherPublicationDraft() {
   const { user, loading } = useAuth();
@@ -52,6 +57,8 @@ export function ResearcherPublicationDraft() {
           setForm({
             ...result,
             doi: result.doi ?? "",
+            publicationDatePrecision: result.publicationDatePrecision || "DAY",
+            contributorNames: result.contributorNames || [], externalUrl: result.externalUrl || null,
             areaIds: (result.areas ?? []).map(({ area }) => area.id),
             publicationDate: result.publicationDate.slice(0, 10),
           });
@@ -85,8 +92,11 @@ export function ResearcherPublicationDraft() {
         venue: form.venue,
         doi: form.doi || null,
         areaIds: form.areaIds,
-        publicationDate: form.publicationDate,
-        ...(!editing ? { type: form.type, keywords: [] } : {}),
+        publicationDate: storedPublicationDate(form.publicationDate, form.publicationDatePrecision),
+        publicationDatePrecision: form.publicationDatePrecision,
+        contributorNames: form.contributorNames, externalUrl: form.externalUrl,
+        type: form.type,
+        ...(!editing ? { keywords: [] } : {}),
       };
       const result = await api<Publication>(
         `/researcher/publications${publication ? `/${publication.id}` : ""}`,
@@ -128,9 +138,9 @@ export function ResearcherPublicationDraft() {
             <form onSubmit={save} className="form-card">
               <h2>Publication metadata</h2>
               <p>
-                Save a title and a short description for your draft. To submit
-                it for review, choose a research area and include a processed
-                PDF.
+                Prepare your publication details and choose a research area.
+                A valid DOI can be submitted for review without a local PDF.
+                An abstract is optional when it is unavailable for a DOI entry.
               </p>
               {!editable && (
                 <p>
@@ -155,10 +165,10 @@ export function ResearcherPublicationDraft() {
                   )}
                 </label>
                 <label>
-                  Short description (at least 20 characters)
+                  {form.doi.trim() ? "Short description (optional for DOI entries)" : "Short description (at least 20 characters)"}
                   <textarea
                     value={form.abstract}
-                    required
+                    required={!form.doi.trim()}
                     minLength={20}
                     rows={6}
                     onChange={(event) =>
@@ -200,19 +210,18 @@ export function ResearcherPublicationDraft() {
                     setForm((current) => ({
                       ...current,
                       doi: metadata.doi,
+                      externalUrl: metadata.externalUrl,
+                      ...(metadata.contributorNames ? {contributorNames:metadata.contributorNames} : {}),
+                      ...(metadata.type ? {type:metadata.type} : {}),
                       ...(metadata.title ? { title: metadata.title } : {}),
                       ...(metadata.abstract
                         ? { abstract: metadata.abstract }
                         : {}),
                       ...(metadata.venue ? { venue: metadata.venue } : {}),
-                      ...(metadata.publicationDate &&
-                      /^\d{4}-\d{2}-\d{2}$/.test(metadata.publicationDate) &&
-                      !Number.isNaN(Date.parse(metadata.publicationDate)) &&
-                      new Date(metadata.publicationDate)
-                        .toISOString()
-                        .slice(0, 10) === metadata.publicationDate
-                        ? { publicationDate: metadata.publicationDate }
-                        : {}),
+                      ...(metadata.publicationDate ? {
+                        publicationDate: storedPublicationDate(metadata.publicationDate, datePrecision(metadata.publicationDate)),
+                        publicationDatePrecision: datePrecision(metadata.publicationDate),
+                      } : {}),
                     }))
                   }
                 />
@@ -240,12 +249,19 @@ export function ResearcherPublicationDraft() {
                   )}
                 </label>
                 <div className="draft-metadata-grid">
+                  <label>Publication date precision
+                    <select value={form.publicationDatePrecision} onChange={event=>setForm({...form,publicationDatePrecision:event.target.value as PublicationDatePrecision})}>
+                      <option value="DAY">Exact date</option><option value="MONTH">Month and year</option><option value="YEAR">Year only</option>
+                    </select>
+                  </label>
                   <label>
                     Publication date
                     <input
-                      type="date"
+                      type={form.publicationDatePrecision === "MONTH" ? "month" : form.publicationDatePrecision === "YEAR" ? "number" : "date"}
+                      min={form.publicationDatePrecision === "YEAR" ? 1000 : undefined}
+                      max={form.publicationDatePrecision === "YEAR" ? 9999 : undefined}
                       required
-                      value={form.publicationDate}
+                      value={dateInputValue(form.publicationDate,form.publicationDatePrecision)}
                       onChange={(event) =>
                         setForm({
                           ...form,

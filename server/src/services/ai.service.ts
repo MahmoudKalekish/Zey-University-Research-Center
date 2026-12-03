@@ -208,7 +208,7 @@ export async function askResearchAssistant(
           title: p.title,
           abstract: p.abstract,
           authors: (p.contributorNames?.length ? p.contributorNames : p.authors.map((a) => a.researcher.name)),
-          date: p.publicationDate,
+          date: p.publicationDatePrecision === "YEAR" ? p.publicationDate.toISOString().slice(0,4) : p.publicationDatePrecision === "MONTH" ? p.publicationDate.toISOString().slice(0,7) : p.publicationDate,
         })),
         researchers: results.researchers.map((r) => ({
           name: r.name,

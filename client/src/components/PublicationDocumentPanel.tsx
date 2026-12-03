@@ -37,6 +37,7 @@ export function PublicationDocumentPanel({
   const [confirmed, setConfirmed] = useState(false);
   const editable = canPublish || publication.workflowStatus === "DRAFT";
   const ready = job.data?.status === "READY";
+  const sourceReady = ready || (!job.loading && !job.error && !job.data && Boolean(publication.doi));
   async function perform(action: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -69,7 +70,7 @@ export function PublicationDocumentPanel({
   }
   return (
     <section className="document-management document-card">
-      <h2>Document and review</h2>
+      <h2>{canPublish ? "Publish and optional PDF" : "Document and review"}</h2>
       <p className="status">
         {publication.workflowStatus.replaceAll("_", " ")}
       </p>
@@ -109,7 +110,7 @@ export function PublicationDocumentPanel({
       {editable && (
         <div className="document-upload">
           <label>
-            Publication PDF
+            {publication.doi ? "Publication PDF (optional for DOI entries)" : "Publication PDF"}
             <input
               type="file"
               accept="application/pdf,.pdf"
@@ -176,8 +177,10 @@ export function PublicationDocumentPanel({
             checked={confirmed}
             onChange={(event) => setConfirmed(event.target.checked)}
           />
-          {publication.workflowStatus === "READY_FOR_REVIEW"
-            ? "I reviewed the PDF, author declaration, attribution, references, and permissions, and confirm the document can be shared with approved researchers."
+          {canPublish
+            ? job.data
+              ? "I reviewed the document, publication details, author attribution, and sharing permissions, and approve publication."
+              : "I verified the publication details, credited authors, and DOI source, and approve this catalogue entry."
             : "I confirm that this submission is original or properly attributed, all listed authors consent to sharing it, citations are included where applicable, and we have permission to share it without disclosing confidential or personal data."}
         </label>
       )}
@@ -227,17 +230,17 @@ export function PublicationDocumentPanel({
           <button
             type="button"
             className="button"
-            disabled={!ready || !confirmed || busy}
-            onClick={() => void transition("submit")}
+            disabled={!sourceReady || !confirmed || busy}
+            onClick={() => void transition(canPublish ? "publish" : "submit")}
           >
-            Submit for review
+            {canPublish ? "Publish" : "Submit for review"}
           </button>
         )}
         {canPublish && publication.workflowStatus === "READY_FOR_REVIEW" && (
           <button
             type="button"
             className="button"
-            disabled={!ready || !confirmed || busy}
+            disabled={!sourceReady || !confirmed || busy}
             onClick={() => void transition("publish")}
           >
             Publish
@@ -254,10 +257,12 @@ export function PublicationDocumentPanel({
           </button>
         )}
       </div>
-      {!ready && (
+      {!job.loading && !job.error && !job.data && publication.doi && (
+        <p>This DOI-linked catalogue entry can be published without uploading a PDF. Full-document summaries and questions require an uploaded, processed PDF.</p>
+      )}
+      {!job.loading && !sourceReady && (
         <p>
-          A successfully processed PDF is required before submission or
-          publication.
+          {job.data ? "The attached PDF must finish processing successfully before submission or publication." : "Add a valid DOI or a successfully processed PDF before submission or publication."}
         </p>
       )}
       {canPublish &&

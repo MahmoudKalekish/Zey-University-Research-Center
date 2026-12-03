@@ -9,6 +9,8 @@ export interface DoiMetadata {
   venue?: string;
   /** Preserve precision supplied by Crossref: YYYY, YYYY-MM or YYYY-MM-DD. */
   publicationDate?: string;
+  contributorNames?: string[];
+  type?: string;
 }
 
 function plainText(value: unknown, maxLength: number): string | undefined {
@@ -106,15 +108,23 @@ export async function lookupDoi(value: string): Promise<DoiMetadata> {
       title: firstText(record.title),
       abstract: plainText(record.abstract, 20000),
       venue: firstText(record["container-title"]),
-      publicationDate: publicationDate(
-        record.published ??
-          record["published-print"] ??
-          record["published-online"] ??
-          record.issued,
-      ),
+      publicationDate: [record.published, record["published-print"], record["published-online"], record.issued]
+        .map(publicationDate).filter((value): value is string => Boolean(value))
+        .sort((left, right) => right.length - left.length)[0],
     };
     for (const [key, field] of Object.entries(fields))
       if (field) Object.assign(metadata, { [key]: field });
+    if (Array.isArray(record.author)) {
+      const names = record.author.slice(0,100).flatMap(author => {
+        if (!author || typeof author !== "object") return [];
+        const entry = author as Record<string, unknown>;
+        const name = plainText(entry.name,150) || [plainText(entry.given,75),plainText(entry.family,75)].filter(Boolean).join(" ");
+        return name && name.length >= 2 ? [name.slice(0,150)] : [];
+      });
+      if (names.length) metadata.contributorNames = names;
+    }
+    const types: Record<string,string> = {"journal-article":"JOURNAL_ARTICLE", "proceedings-article":"CONFERENCE_PAPER", "book-chapter":"BOOK_CHAPTER", dissertation:"THESIS", report:"REPORT", dataset:"DATASET"};
+    if (typeof record.type === "string" && Object.hasOwn(types, record.type)) metadata.type = types[record.type];
     return metadata;
   } catch (error) {
     if (error instanceof HttpError) throw error;

@@ -79,3 +79,12 @@ describe("DOI metadata preview", () => {
     expect(screen.queryByText("Sourced title")).toBeNull();
   });
 });
+
+it("explains the missing abstract and month-only date in the supplied DOI", async () => {
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response(JSON.stringify({doi:"10.1038/nphys1170",title:"Measured measurement",venue:"Nature Physics",publicationDate:"2009-01",externalUrl:"https://doi.org/10.1038/nphys1170"}))));
+  render(<DoiLookup initialDoi="10.1038/nphys1170" onApply={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button",{name:"Look up DOI"}));
+  await screen.findByText("Measured measurement");
+  expect(screen.getByText(/Crossref did not provide an abstract/)).toBeTruthy();
+  expect(screen.getByText(/month and year/)).toBeTruthy();
+});

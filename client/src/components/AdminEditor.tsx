@@ -1,3 +1,4 @@
+import { datePrecision, dateInputValue, storedPublicationDate } from "../services/publication-date";
 import { DoiLookup } from "./DoiLookup";
 import { CatalogSelect } from "./CatalogSelect";
 import { PasswordInput } from "./PasswordInput";
@@ -80,7 +81,8 @@ const common: Record<string, Field[]> = {
     { key: "title", label: "Title", required: true },
     { key: "contributorNames", label: "Complete published author byline (one name per line, optional)", type: "lines" },
     { key: "abstract", label: "Abstract", type: "textarea", required: true },
-    { key: "publicationDate", label: "Date", type: "date", required: true },
+    { key: "publicationDatePrecision", label: "Publication date precision", type: "select", options: ["DAY", "MONTH", "YEAR"] },
+    { key: "publicationDate", label: "Publication date", type: "date", required: true },
     { key: "venue", label: "Journal / conference", required: true },
     { key: "doi", label: "DOI" },
     {
@@ -99,7 +101,7 @@ const common: Record<string, Field[]> = {
     { key: "externalUrl", label: "External URL", type: "url" },
     { key: "projectId", label: "Project", type: "project" },
     { key: "areaIds", label: "Research areas", type: "areas" },
-    { key: "authorIds", label: "Authors", type: "researchers" },
+    { key: "authorIds", label: "Linked researcher profiles (optional)", type: "researchers" },
   ],
   events: [
     { key: "title", label: "Title", required: true },
@@ -238,6 +240,7 @@ export function AdminEditor({
           .filter(Boolean);
       if (f.type === "date" && data[f.key] === "") data[f.key] = null;
     }
+    if (entity === "publications") data.publicationDate = storedPublicationDate(data.publicationDate || "", data.publicationDatePrecision);
     try {
       const result = await api<any>(
         `/admin/${entity}${item ? `/${item.id}` : ""}`,
@@ -320,7 +323,7 @@ export function AdminEditor({
                   {f.type === "textarea" || f.type === "lines" ? (
                     <textarea
                       rows={f.type === "lines" ? 3 : 5}
-                      required={f.required}
+                      required={f.required && !(entity === "publications" && f.key === "abstract" && String(form.doi || "").trim())}
                       readOnly={
                         f.readOnly ||
                         (entity === "researchers" &&
@@ -342,7 +345,7 @@ export function AdminEditor({
                     <CatalogSelect
                       kind={f.key === "position" ? "POSITION" : "INSTITUTION"}
                       value={form[f.key] || ""}
-                      required={f.required}
+                      required={f.required && !(entity === "publications" && f.key === "abstract" && String(form.doi || "").trim())}
                       onChange={(value) => setForm({ ...form, [f.key]: value })}
                     />
                   ) : f.type === "select" ? (
@@ -358,7 +361,9 @@ export function AdminEditor({
                         : (f.options ?? [])
                       ).map((o) => (
                         <option key={o} value={o}>
-                          {f.key === "active"
+                          {f.key === "publicationDatePrecision"
+                            ? o === "DAY" ? "Exact date" : o === "MONTH" ? "Month and year" : "Year only"
+                            : f.key === "active"
                             ? o === "true"
                               ? "Active"
                               : "Inactive"
@@ -424,8 +429,10 @@ export function AdminEditor({
                     />
                   ) : (
                     <input
-                      type={f.type || "text"}
-                      required={f.required}
+                      type={entity === "publications" && f.key === "publicationDate" ? (form.publicationDatePrecision === "MONTH" ? "month" : form.publicationDatePrecision === "YEAR" ? "number" : "date") : f.type || "text"}
+                      min={entity === "publications" && f.key === "publicationDate" && form.publicationDatePrecision === "YEAR" ? 1000 : undefined}
+                      max={entity === "publications" && f.key === "publicationDate" && form.publicationDatePrecision === "YEAR" ? 9999 : undefined}
+                      required={f.required && !(entity === "publications" && f.key === "abstract" && String(form.doi || "").trim())}
                       readOnly={
                         f.readOnly ||
                         (entity === "researchers" &&
@@ -436,7 +443,9 @@ export function AdminEditor({
                       value={
                         Array.isArray(form[f.key])
                           ? form[f.key].join("\n")
-                          : (f.type === "date"
+                          : (entity === "publications" && f.key === "publicationDate"
+                              ? dateInputValue(form[f.key] || "", form.publicationDatePrecision)
+                              : f.type === "date"
                               ? form[f.key]?.slice?.(0, 10)
                               : form[f.key]) || ""
                       }
@@ -463,19 +472,17 @@ export function AdminEditor({
                     ...current,
                     doi: metadata.doi,
                     externalUrl: metadata.externalUrl,
+                    ...(metadata.contributorNames ? {contributorNames:metadata.contributorNames} : {}),
+                    ...(metadata.type ? {type:metadata.type} : {}),
                     ...(metadata.title ? { title: metadata.title } : {}),
                     ...(metadata.abstract
                       ? { abstract: metadata.abstract }
                       : {}),
                     ...(metadata.venue ? { venue: metadata.venue } : {}),
-                    ...(metadata.publicationDate &&
-                    /^\d{4}-\d{2}-\d{2}$/.test(metadata.publicationDate) &&
-                    !Number.isNaN(Date.parse(metadata.publicationDate)) &&
-                    new Date(metadata.publicationDate)
-                      .toISOString()
-                      .slice(0, 10) === metadata.publicationDate
-                      ? { publicationDate: metadata.publicationDate }
-                      : {}),
+                    ...(metadata.publicationDate ? {
+                      publicationDate: storedPublicationDate(metadata.publicationDate, datePrecision(metadata.publicationDate)),
+                      publicationDatePrecision: datePrecision(metadata.publicationDate),
+                    } : {}),
                   }))
                 }
               />
