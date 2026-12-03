@@ -1,6 +1,38 @@
 import { ProjectStatus } from "@prisma/client";
 import { prisma } from "../config/db.js";
 
+export const publicResearcherOmit = {
+  userId: true,
+  email: true,
+  researcherNumber: true,
+} as const;
+export const publicProjectOmit = {
+  submitterId: true,
+  submissionKey: true,
+  submissionFingerprint: true,
+  submissionPayloadHash: true,
+  reviewNote: true,
+} as const;
+export const publicPublicationOmit = {
+  pdfUrl: true,
+  reviewNote: true,
+  authorAttestedAt: true,
+} as const;
+export const publicPublicationProject = {
+  select: { id: true, slug: true, title: true, reviewStatus: true },
+} as const;
+export function hideUnapprovedPublicationProject<
+  T extends { project: { reviewStatus: string } | null },
+>(publication: T) {
+  return {
+    ...publication,
+    project:
+      publication.project?.reviewStatus === "APPROVED"
+        ? publication.project
+        : null,
+  };
+}
+
 const searchStopWords = new Set([
   "a",
   "active",
@@ -113,7 +145,7 @@ export async function globalSearch(q: string, limit = 6) {
   const status = projectStatusFromQuery(phrase);
   const [publications, researchers, projects, areas] = await Promise.all([
     prisma.publication.findMany({
-      omit: { pdfUrl: true, reviewNote: true, authorAttestedAt: true },
+      omit: publicPublicationOmit,
       where: {
         workflowStatus: "PUBLISHED",
         OR: searchable.flatMap((term) => [
@@ -122,22 +154,22 @@ export async function globalSearch(q: string, limit = 6) {
           { venue: contains(term) },
           { authors: { some: { researcher: { name: contains(term) } } } },
           { areas: { some: { area: { name: contains(term) } } } },
-          { project: { title: contains(term) } },
+          { project: { reviewStatus: "APPROVED", title: contains(term) } },
         ]),
       },
       include: {
         authors: {
-          include: { researcher: { omit: { userId: true, email: true } } },
+          include: { researcher: { omit: publicResearcherOmit } },
           orderBy: { authorOrder: "asc" },
         },
         areas: { include: { area: true } },
-        project: true,
+        project: publicPublicationProject,
       },
       take: limit,
       orderBy: { publicationDate: "desc" },
     }),
     prisma.researcher.findMany({
-      omit: { userId: true, email: true },
+      omit: publicResearcherOmit,
       where: {
         active: true,
         OR: searchable.flatMap((term) => [
@@ -153,8 +185,10 @@ export async function globalSearch(q: string, limit = 6) {
       orderBy: { name: "asc" },
     }),
     prisma.project.findMany({
+      omit: publicProjectOmit,
       where: status
         ? {
+            reviewStatus: "APPROVED",
             status,
             ...(terms.length
               ? {
@@ -174,6 +208,7 @@ export async function globalSearch(q: string, limit = 6) {
               : {}),
           }
         : {
+            reviewStatus: "APPROVED",
             OR: searchable.flatMap((term) => [
               { title: contains(term) },
               { description: contains(term) },
@@ -188,7 +223,7 @@ export async function globalSearch(q: string, limit = 6) {
       include: {
         areas: { include: { area: true } },
         researchers: {
-          include: { researcher: { omit: { userId: true, email: true } } },
+          include: { researcher: { omit: publicResearcherOmit } },
         },
       },
       take: limit,
@@ -205,5 +240,10 @@ export async function globalSearch(q: string, limit = 6) {
       orderBy: { name: "asc" },
     }),
   ]);
-  return { publications, researchers, projects, areas };
+  return {
+    publications: publications.map(hideUnapprovedPublicationProject),
+    researchers,
+    projects,
+    areas,
+  };
 }

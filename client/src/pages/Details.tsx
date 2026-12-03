@@ -15,9 +15,9 @@ export function ResearcherDetail() {
     data: x,
     loading,
     error,
-  } = useFetch<Researcher & { publications: any[]; projects: any[] }>(
-    `/researchers/${slug}`,
-  );
+  } = useFetch<
+    Researcher & { orcid?: string | null; publications: any[]; projects: any[] }
+  >(`/researchers/${slug}`);
   if (loading) return <Loading />;
   if (error || !x)
     return (
@@ -39,8 +39,21 @@ export function ResearcherDetail() {
           <div>
             <span>RESEARCHER PROFILE</span>
             <h1>{x.name}</h1>
+            {x.demoData && <Badge>Demonstration profile</Badge>}
             <h3>{x.position}</h3>
             <p>{x.affiliation}</p>
+            {x.orcid && /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(x.orcid) && (
+              <p>
+                ORCID (self-reported):{" "}
+                <a
+                  href={`https://orcid.org/${encodeURIComponent(x.orcid)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {x.orcid}
+                </a>
+              </p>
+            )}
           </div>
         </Container>
       </header>
@@ -48,12 +61,16 @@ export function ResearcherDetail() {
         <article>
           <h2>Biography</h2>
           <p>{x.biography}</p>
-          <h2>Research interests</h2>
-          <div className="tags">
-            {x.interests.map((i) => (
-              <Badge key={i}>{i}</Badge>
-            ))}
-          </div>
+          {x.interests.length > 0 && (
+            <>
+              <h2>Research interests</h2>
+              <div className="tags">
+                {x.interests.map((i) => (
+                  <Badge key={i}>{i}</Badge>
+                ))}
+              </div>
+            </>
+          )}
           <h2>Publications</h2>
           <div className="publication-list">
             {x.publications.map((a) => (
@@ -101,7 +118,9 @@ export function ProjectDetail() {
       <header className="detail-hero">
         <Container>
           <Badge>{x.status}</Badge>
+          {x.demoData && <Badge>Demonstration project</Badge>}
           <h1>{x.title}</h1>
+          {x.projectNumber && <p>Project number: {x.projectNumber}</p>}
           <p>{x.description}</p>
           <div>
             <span>
@@ -164,8 +183,9 @@ export function PublicationDetail() {
       <header className="detail-hero">
         <Container>
           <Badge>{x.type.replaceAll("_", " ")}</Badge>
+          {x.demoData && <Badge>Demonstration publication</Badge>}
           <h1>{x.title}</h1>
-          <p>{x.authors.map((a) => a.researcher.name).join(" · ")}</p>
+          <p>{x.contributorNames?.length ? x.contributorNames.join(" · ") : x.authors.map((a) => a.researcher.name).join(" · ")}</p>
         </Container>
       </header>
       <Container className="detail-grid">
@@ -197,12 +217,6 @@ export function PublicationDetail() {
           {pdfError && <p role="alert">{pdfError}</p>}
           <h2>Abstract</h2>
           <p>{x.abstract}</p>
-          <h2>Keywords</h2>
-          <div className="tags">
-            {x.keywords.map((k) => (
-              <Badge key={k}>{k}</Badge>
-            ))}
-          </div>
           {x.documentRestricted ? (
             <section className="document-card">
               <h2>Restricted document</h2>
@@ -242,7 +256,13 @@ export function PublicationDetail() {
             <p>
               <b>DOI</b>
               <br />
-              {x.doi}
+              <a
+                href={`https://doi.org/${encodeURIComponent(x.doi.toLowerCase())}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {x.doi}
+              </a>
             </p>
           )}
           {x.externalUrl && (

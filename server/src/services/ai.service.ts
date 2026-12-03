@@ -1,7 +1,15 @@
 import { ensureLocalEndpoint } from "./documents/ollama.service.js";
 import { prisma } from "../config/db.js";
 import { env } from "../config/env.js";
-import { globalSearch, searchTerms } from "./search.service.js";
+import {
+  globalSearch,
+  searchTerms,
+  publicResearcherOmit,
+  publicProjectOmit,
+  publicPublicationOmit,
+  publicPublicationProject,
+  hideUnapprovedPublicationProject,
+} from "./search.service.js";
 
 type AssistantSource = {
   type: string;
@@ -53,7 +61,7 @@ export async function askResearchAssistant(
   if (/\b(how many|number of|statistics|stats)\b/i.test(question)) {
     const [researchers, projects, publications, areas] = await Promise.all([
       prisma.researcher.count({ where: { active: true } }),
-      prisma.project.count(),
+      prisma.project.count({ where: { reviewStatus: "APPROVED" } }),
       prisma.publication.count({ where: { workflowStatus: "PUBLISHED" } }),
       prisma.researchArea.count(),
     ]);
@@ -98,21 +106,23 @@ export async function askResearchAssistant(
       const [publications, researchers, projects, areas] = await Promise.all([
         include.publications
           ? prisma.publication.findMany({
+              omit: publicPublicationOmit,
               where: { workflowStatus: "PUBLISHED" },
               take: 6,
               orderBy: { publicationDate: "desc" },
               include: {
                 authors: {
-                  include: { researcher: true },
+                  include: { researcher: { omit: publicResearcherOmit } },
                   orderBy: { authorOrder: "asc" },
                 },
                 areas: { include: { area: true } },
-                project: true,
+                project: publicPublicationProject,
               },
             })
           : [],
         include.researchers
           ? prisma.researcher.findMany({
+              omit: publicResearcherOmit,
               take: 6,
               where: { active: true },
               orderBy: { name: "asc" },
@@ -121,11 +131,15 @@ export async function askResearchAssistant(
           : [],
         include.projects
           ? prisma.project.findMany({
+              omit: publicProjectOmit,
+              where: { reviewStatus: "APPROVED" },
               take: 6,
               orderBy: { startDate: "desc" },
               include: {
                 areas: { include: { area: true } },
-                researchers: { include: { researcher: true } },
+                researchers: {
+                  include: { researcher: { omit: publicResearcherOmit } },
+                },
               },
             })
           : [],
@@ -133,7 +147,14 @@ export async function askResearchAssistant(
           ? prisma.researchArea.findMany({ take: 6, orderBy: { name: "asc" } })
           : [],
       ]);
-      results = { publications, researchers, projects, areas };
+      results = {
+        publications: publications.map((publication) =>
+          hideUnapprovedPublicationProject(publication),
+        ),
+        researchers,
+        projects,
+        areas,
+      };
     }
   }
   const sources = [
@@ -170,7 +191,7 @@ export async function askResearchAssistant(
       ? `Projects: ${results.projects.map((p) => `${p.title} (${p.status.toLowerCase()})`).join("; ")}.`
       : "",
     results.publications.length
-      ? `Publications: ${results.publications.map((p) => `${p.title} — ${p.authors.map((a) => a.researcher.name).join(", ")}`).join("; ")}.`
+      ? `Publications: ${results.publications.map((p) => `${p.title} — ${(p.contributorNames?.length ? p.contributorNames : p.authors.map((a) => a.researcher.name)).join(", ")}`).join("; ")}.`
       : "",
     results.areas.length
       ? `Research areas: ${results.areas.map((a) => a.name).join("; ")}.`
@@ -186,7 +207,7 @@ export async function askResearchAssistant(
         publications: results.publications.map((p) => ({
           title: p.title,
           abstract: p.abstract,
-          authors: p.authors.map((a) => a.researcher.name),
+          authors: (p.contributorNames?.length ? p.contributorNames : p.authors.map((a) => a.researcher.name)),
           date: p.publicationDate,
         })),
         researchers: results.researchers.map((r) => ({

@@ -1,5 +1,8 @@
 # Zey University Research Center — project and user guide
 
+> December 2026 update: account email verification, researcher/project numbers, managed dropdowns, reviewed project submissions and SMTP setup supersede the older flows below. See [Feedback fixes and testing](FEEDBACK_FIXES_AND_TESTING.md) for the current migration/setup steps and verification status.
+
+
 ## Purpose
 
 ZURC is a university research-center platform. It presents researchers, research areas, projects, publications, events, news and shared resources; provides search, contact forms and a research assistant; and supports controlled publication of complete research PDFs. React 19/Vite/TypeScript provides the interface; Express 5/TypeScript provides REST APIs; Prisma/PostgreSQL 16 stores structured data; JWT and bcrypt support authentication. Ollama runs the local qwen2.5:0.5b model. PDFs stay in private local storage; extracted text, chunks, summaries and AI conversations stay in the local database. No cloud AI API is used.

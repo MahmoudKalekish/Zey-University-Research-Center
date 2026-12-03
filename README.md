@@ -1,5 +1,7 @@
 # Zey University Research Center (ZURC)
 
+**December 2026 feedback update:** email verification, unique researcher/project numbers, admin-managed dropdowns, reviewed researcher project submissions, DOI/ORCID validation, email delivery controls and a source-backed data importer are implemented. Read [the changes, migration steps and test checklist](docs/FEEDBACK_FIXES_AND_TESTING.md) before starting. Existing accounts must verify their email; the verified import is separate from the destructive demo seed. Final migration and runtime checks are left to the project owner as requested.
+
 A Master's-level full-stack platform for publishing and managing a university research center's work. It combines a responsive public portal, secure REST API, researcher workspace, administrator dashboard, advanced search, and a PostgreSQL-grounded research assistant.
 
 ## Prerequisites
@@ -23,6 +25,8 @@ npm run dev
 ```
 
 Open `http://localhost:5173`. The API runs at `http://localhost:4000/api`; health is available at `/api/health`.
+
+For local email verification, also start `docker compose up -d mailpit` and open `http://localhost:8025`. The API defaults to Mailpit SMTP at `127.0.0.1:1025`. Verification mail is captured locally; configure real SMTP to deliver to actual email inboxes.
 
 ## Environment
 

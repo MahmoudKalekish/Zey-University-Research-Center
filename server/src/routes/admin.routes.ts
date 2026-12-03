@@ -1,3 +1,6 @@
+import { assertCatalogSelections } from "../services/catalog.service.js";
+import { assertDateRange } from "../services/project.service.js";
+import { queueVerification } from "../services/auth.service.js";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { prisma } from "../config/db.js";
@@ -55,6 +58,7 @@ adminRouter.get(
             lastName: true,
             role: true,
             active: true,
+            emailVerifiedAt: true,
             createdAt: true,
             updatedAt: true,
           },
@@ -74,6 +78,20 @@ adminRouter.get(
           },
         }),
       );
+    }
+    if (req.params.entity === "projects") {
+      return res.json(await prisma.project.findMany({
+        take: 100,
+        orderBy: { createdAt: "desc" },
+        include: { areas: true, researchers: true },
+      }));
+    }
+    if (req.params.entity === "researchers") {
+      return res.json(await prisma.researcher.findMany({
+        take: 100,
+        orderBy: { createdAt: "desc" },
+        include: { areas: true },
+      }));
     }
     res.json(
       await model.findMany({ take: 100, orderBy: { createdAt: "desc" } }),
@@ -106,6 +124,7 @@ adminRouter.post(
           active: true,
         },
       });
+      await queueVerification(tx, created);
       return created;
     });
     res.status(201).json(user);
@@ -141,6 +160,7 @@ adminRouter.put(
     const { areaIds, authorIds, ...data } = publicationSchema
       .partial()
       .parse(req.body);
+    await assertCatalogSelections({...data,areaIds});
     const result = await prisma.$transaction(async (tx) => {
       if (areaIds)
         await tx.publicationArea.deleteMany({
@@ -228,6 +248,7 @@ adminRouter.post(
     const schema = contentSchemas[req.params.entity];
     if (!schema) return next();
     const data = schema.parse(req.body);
+    if(req.params.entity === "events") assertDateRange(data.startDate,data.endDate);
     const model = models[req.params.entity];
     res.status(201).json(
       await model.create({
@@ -247,6 +268,10 @@ adminRouter.put(
     const schema: any = contentSchemas[req.params.entity];
     if (!schema) return next();
     const data = schema.partial().parse(req.body);
+    if(req.params.entity === "events") {
+      const current = await prisma.event.findUniqueOrThrow({where:{id:req.params.id}});
+      assertDateRange(data.startDate ?? current.startDate,data.endDate === undefined ? current.endDate : data.endDate);
+    }
     const model = models[req.params.entity];
     res.json(
       await model.update({
@@ -278,6 +303,8 @@ adminRouter.put(
             "Approve a verified researcher application to grant researcher access.",
           );
       }
+      const currentAccount = await tx.user.findUniqueOrThrow({where:{id:req.params.id}});
+      if(d.email && d.email !== currentAccount.email) data.emailVerifiedAt = null;
       const updated = await tx.user.update({
         where: {
           id: req.params.id,
@@ -293,8 +320,8 @@ adminRouter.put(
           active: true,
         },
       });
-      if (updated.role === "RESEARCHER")
-        await ensureResearcherProfile(tx, updated);
+      if (updated.role === "RESEARCHER") await ensureResearcherProfile(tx, updated);
+      if (d.email && d.email !== currentAccount.email) await queueVerification(tx, updated);
       return updated;
     });
     res.json(user);
@@ -341,6 +368,7 @@ adminRouter.post(
   "/researchers",
   asyncHandler(async (req: any, res: any) => {
     const { areaIds, ...d } = researcherSchema.parse(req.body);
+    await assertCatalogSelections({...d,areaIds});
     res.status(201).json(
       await prisma.researcher.create({
         data: {
@@ -356,6 +384,9 @@ adminRouter.put(
   "/researchers/:id",
   asyncHandler(async (req: any, res: any) => {
     const { areaIds, ...d } = researcherSchema.partial().parse(req.body);
+    await assertCatalogSelections({...d,areaIds});
+    const current = await prisma.researcher.findUniqueOrThrow({where:{id:req.params.id}});
+    if (current.userId && d.email !== undefined && d.email !== current.email) throw new HttpError(422,"Change a linked researcher's account email in Users; verification will be required.");
     res.json(
       await prisma.$transaction(async (tx) => {
         if (areaIds) {
@@ -381,6 +412,8 @@ adminRouter.post(
   "/projects",
   asyncHandler(async (req: any, res: any) => {
     const { areaIds, researcherIds, ...d } = projectSchema.parse(req.body);
+    assertDateRange(d.startDate,d.endDate);
+    await assertCatalogSelections({areaIds});
     res.status(201).json(
       await prisma.project.create({
         data: {
@@ -401,6 +434,9 @@ adminRouter.put(
     const { areaIds, researcherIds, ...d } = projectSchema
       .partial()
       .parse(req.body);
+    const currentProject = await prisma.project.findUniqueOrThrow({where:{id:req.params.id}});
+    assertDateRange(d.startDate ?? currentProject.startDate,d.endDate === undefined ? currentProject.endDate : d.endDate);
+    await assertCatalogSelections({areaIds});
     res.json(
       await prisma.$transaction(async (tx) => {
         if (areaIds)
@@ -434,6 +470,7 @@ adminRouter.post(
   "/publications",
   asyncHandler(async (req: any, res: any) => {
     const { areaIds, authorIds, ...d } = publicationSchema.parse(req.body);
+    await assertCatalogSelections({...d,areaIds});
     res.status(201).json(
       await prisma.publication.create({
         data: {

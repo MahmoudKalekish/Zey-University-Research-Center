@@ -1,3 +1,5 @@
+import { assertCatalogSelections } from "./catalog.service.js";
+import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
@@ -79,6 +81,8 @@ export const publicationDocumentDependencies: RouteDependencies = {
   async createResearcherDraft(userId, input) {
     const data = researcherPublicationDraftSchema.parse(input);
     const { areaIds, ...publicationData } = data;
+    await assertCatalogSelections(data);
+    if (data.projectId && !(await prisma.project.findFirst({where:{id:data.projectId,reviewStatus:"APPROVED",researchers:{some:{researcher:{userId}}}}}))) throw new HttpError(422,"Choose an approved project assigned to you.");
     const researcher = await prisma.researcher.findUnique({
       where: { userId },
       select: { id: true, active: true },
@@ -88,7 +92,7 @@ export const publicationDocumentDependencies: RouteDependencies = {
     return prisma.publication.create({
       data: {
         ...publicationData,
-        slug: slugify(data.title),
+        slug: `${slugify(data.title)}-${randomUUID()}`,
         workflowStatus: "DRAFT",
         areas: { create: areaIds.map((areaId) => ({ areaId })) },
         authors: { create: [{ researcherId: researcher.id, authorOrder: 0 }] },

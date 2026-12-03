@@ -11,6 +11,7 @@ type User = {
   email: string;
   firstName: string;
   lastName: string;
+  researcherNumber?: string;
   role: "ADMIN" | "RESEARCHER" | "VISITOR";
 };
 type Ctx = {
@@ -94,8 +95,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         loading,
-        login: (email, password) => auth("/auth/login", { email, password }),
-        register: (x) => auth("/auth/register", x),
+        login: (identifier, password) => auth("/auth/login", { identifier, password }),
+        register: async (x) => { await api("/auth/register", { method: "POST", body: JSON.stringify(x) }); },
         logout: () => {
           localStorage.removeItem("token");
           setUser(undefined);

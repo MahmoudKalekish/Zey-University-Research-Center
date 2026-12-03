@@ -12,10 +12,6 @@ interface Application {
   applicantEmail: string;
   area: { name: string };
   user: { firstName: string; lastName: string; email: string };
-  proposal: string;
-  experience: string;
-  benefit: string;
-  keywords: string[];
   status: "PENDING" | "APPROVED" | "REJECTED";
   reviewNote: string | null;
   createdAt: string;
@@ -55,7 +51,7 @@ export function ResearcherApplicationReview() {
           <input
             name="keywords"
             maxLength={100}
-            placeholder="Keyword, research area, name or institution"
+            placeholder="Name, email, department, institution or research area"
           />
         </label>
         <label>
@@ -175,18 +171,6 @@ function ReviewCard({
       <p>
         Account: {item.applicantEmail} · Institutional email:{" "}
         {item.institutionalEmail}
-      </p>
-      <p>
-        <strong>Proposal:</strong> {item.proposal}
-      </p>
-      <p>
-        <strong>Current work:</strong> {item.experience}
-      </p>
-      <p>
-        <strong>Expected benefit:</strong> {item.benefit}
-      </p>
-      <p>
-        <strong>Keywords:</strong> {item.keywords.join(", ")}
       </p>
       {item.reviewNote && (
         <p>

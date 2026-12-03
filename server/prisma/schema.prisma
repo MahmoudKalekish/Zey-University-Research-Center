@@ -89,6 +89,8 @@ model User {
   lastName String
   role Role @default(RESEARCHER)
   active Boolean @default(true)
+  emailVerifiedAt DateTime?
+  emailVerifications EmailVerification[]
   researcher Researcher?
   conversations AiConversation[]
   researcherApplication ResearcherApplication? @relation("Applicant")
@@ -99,13 +101,15 @@ model User {
 }
 model Researcher {
   id String @id @default(cuid())
+  researcherNumber String @unique @default(dbgenerated("zurc_number('ZURC-R-'::text, nextval('researcher_number_seq'::regclass))"))
+  demoData Boolean @default(false)
   userId String? @unique
   user User? @relation(fields:[userId], references:[id], onDelete:SetNull)
   name String
   slug String @unique
   biography String @db.Text
   position String
-  email String @unique
+  email String? @unique
   photoUrl String?
   affiliation String
   orcid String? @unique
@@ -144,6 +148,15 @@ model ResearcherArea {
 }
 model Project {
   id String @id @default(cuid())
+  projectNumber String @unique @default(dbgenerated("zurc_number('ZURC-P-'::text, nextval('project_number_seq'::regclass))"))
+  demoData Boolean @default(false)
+  reviewStatus String @default("APPROVED")
+  submitterId String?
+  submissionKey String? @unique
+  submissionPayloadHash String?
+  submissionFingerprint String?
+  reviewNote String?
+  @@unique([submitterId, submissionFingerprint])
   title String
   slug String @unique
   description String @db.Text
@@ -179,6 +192,8 @@ model ProjectResearcher {
 }
 model Publication {
   id String @id @default(cuid())
+  demoData Boolean @default(false)
+  contributorNames String[] @default([])
   title String
   slug String @unique
   abstract String @db.Text
@@ -361,9 +376,9 @@ model ResearcherApplication {
   institutionalReference String
   areaId String
   area ResearchArea @relation(fields: [areaId], references: [id], onDelete: Restrict)
-  proposal String @db.Text
-  experience String @db.Text
-  benefit String @db.Text
+  proposal String @default("") @db.Text
+  experience String @default("") @db.Text
+  benefit String @default("") @db.Text
   keywords String[]
   status ResearcherApplicationStatus @default(PENDING)
   reviewNote String? @db.Text
@@ -373,4 +388,42 @@ model ResearcherApplication {
   createdAt DateTime @default(now())
   @@index([status, createdAt])
   @@index([areaId])
+}
+
+model EmailVerification {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email String
+  tokenHash String @unique
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt])
+}
+
+model MailMessage {
+  id String @id @default(cuid())
+  to String
+  subject String
+  text String @db.Text
+  attempts Int @default(0)
+  availableAt DateTime @default(now())
+  sentAt DateTime?
+  lastError String?
+  createdAt DateTime @default(now())
+  @@index([sentAt, availableAt])
+}
+
+model CatalogOption {
+  id String @id @default(cuid())
+  kind String
+  value String
+  parentId String?
+  parent CatalogOption? @relation("CatalogHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children CatalogOption[] @relation("CatalogHierarchy")
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([kind, value, parentId])
 }

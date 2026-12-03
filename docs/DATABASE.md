@@ -1,5 +1,8 @@
 # Database Documentation
 
+> December 2026 update: account email verification, researcher/project numbers, managed dropdowns, reviewed project submissions and SMTP setup supersede the older flows below. See [Feedback fixes and testing](FEEDBACK_FIXES_AND_TESTING.md) for the current migration/setup steps and verification status.
+
+
 PostgreSQL is managed through Prisma. The authoritative schema is `server/prisma/schema.prisma`; the generated SQL migration is under `server/prisma/migrations`. Dependent join rows use `CASCADE`, while optional identity/project links use `SET NULL`.
 
 ## Data dictionary

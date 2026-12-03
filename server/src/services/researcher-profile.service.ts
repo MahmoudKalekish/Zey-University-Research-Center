@@ -14,7 +14,11 @@ export async function ensureResearcherProfile(
   user: ResearcherAccount,
 ) {
   const linked = await tx.researcher.findUnique({ where: { userId: user.id } });
-  if (linked) return linked;
+  if (linked) {
+    if (linked.email !== user.email.toLowerCase())
+      return tx.researcher.update({ where: { id: linked.id }, data: { email: user.email.toLowerCase() } });
+    return linked;
+  }
 
   const existing = await tx.researcher.findFirst({
     where: { email: { equals: user.email, mode: "insensitive" } },

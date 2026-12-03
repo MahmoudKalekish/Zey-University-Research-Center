@@ -57,7 +57,7 @@ describe("publication lifecycle orchestration", () => {
     ).rejects.toMatchObject({ status: 422 });
     repository.find.mockResolvedValueOnce({
       ...(await repository.find()),
-      keywords: ["", "  "],
+      _count: { authors: 1, areas: 0 },
     });
     await expect(
       service.transition(
@@ -71,13 +71,13 @@ describe("publication lifecycle orchestration", () => {
     ).rejects.toMatchObject({ status: 422 });
     expect(repository.transition).not.toHaveBeenCalled();
   });
-  it("accepts a short description and one keyword when a draft is ready", async () => {
+  it("accepts a description and research area without free-text keywords", async () => {
     const { service, repository } = setup();
     repository.find.mockResolvedValueOnce({
       ...(await repository.find()),
       title: "My CV",
       abstract: "A brief work and skills overview.",
-      keywords: ["experience"],
+      keywords: [],
     });
     await expect(
       service.transition(

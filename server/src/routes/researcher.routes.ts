@@ -1,8 +1,10 @@
+import { normalizeDoi } from "../domain/identifiers.js";
 import { Router } from "express";
 import { authenticate, authorize } from "../middleware/auth.js";
 import { asyncHandler, HttpError } from "../utils/http.js";
 import { prisma } from "../config/db.js";
-import { researcherSchema } from "../validation/schemas.js";
+import { researcherSelfSchema } from "../validation/schemas.js";
+import { assertCatalogSelections } from "../services/catalog.service.js";
 import { z } from "zod";
 import { assertResearcherCanEdit } from "../domain/publication-workflow.js";
 import { slugify } from "../utils/http.js";
@@ -33,7 +35,8 @@ researcherRouter.put(
       where: { userId: req.user.id },
     });
     if (!current) throw new HttpError(404, "Researcher profile not found");
-    const { areaIds, ...data } = researcherSchema.partial().parse(req.body);
+    const { areaIds, ...data } = researcherSelfSchema.parse(req.body);
+    await assertCatalogSelections({ ...data, areaIds });
     const updated = await prisma.$transaction(async (tx) => {
       if (areaIds) {
         await tx.researcherArea.deleteMany({
@@ -102,9 +105,12 @@ researcherRouter.put(
         venue: z.string().min(2).optional(),
         keywords: z.array(z.string()).optional(),
         areaIds: z.array(z.string()).min(1).max(8).optional(),
+        publicationDate: z.coerce.date().optional(),
+        doi: z.string().trim().transform(v => v ? normalizeDoi(v) : null).nullable().optional(),
         externalUrl: z.string().url().nullable().optional(),
       })
       .parse(req.body);
+    await assertCatalogSelections({ ...data, areaIds });
     res.json(
       await prisma.$transaction(async (tx) => {
         if (areaIds)
@@ -115,7 +121,7 @@ researcherRouter.put(
           where: { id: req.params.id, workflowStatus: "DRAFT" },
           data: {
             ...data,
-            ...(data.title && { slug: slugify(data.title) }),
+            ...(data.title && { slug: `${slugify(data.title)}-${req.params.id}` }),
             ...(areaIds && {
               areas: {
                 create: [...new Set(areaIds)].map((areaId) => ({ areaId })),

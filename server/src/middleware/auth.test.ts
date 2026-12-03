@@ -13,6 +13,8 @@ function check(active: boolean, role = "RESEARCHER") {
     email: "user@zurc.test",
     role,
     active,
+    emailVerifiedAt: new Date(),
+    researcher: {active:true},
   } as any);
   const token = jwt.sign(
     { id: "user", email: "user@zurc.test", role: "ADMIN" },

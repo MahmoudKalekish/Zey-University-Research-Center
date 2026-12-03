@@ -6,12 +6,14 @@ import { useFetch } from "../hooks/useFetch";
 import type { Area, Publication } from "../types";
 import { Container, Loading, PageHero } from "../components/ui";
 import { PublicationDocumentPanel } from "../components/PublicationDocumentPanel";
+import { DoiLookup } from "../components/DoiLookup";
 import { useToast } from "../components/Toast";
 interface DraftForm {
   title: string;
   abstract: string;
   venue: string;
   keywords: string[];
+  doi: string;
   areaIds: string[];
   publicationDate: string;
   type: string;
@@ -21,6 +23,7 @@ const emptyDraft = (): DraftForm => ({
   abstract: "",
   venue: "",
   keywords: [],
+  doi: "",
   areaIds: [],
   publicationDate: new Date().toISOString().slice(0, 10),
   type: "JOURNAL_ARTICLE",
@@ -34,7 +37,6 @@ export function ResearcherPublicationDraft() {
   const [publication, setPublication] = useState<Publication>();
   const [form, setForm] = useState<DraftForm>(emptyDraft);
   const [fetching, setFetching] = useState(Boolean(id));
-  const [keywordsText, setKeywordsText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -47,9 +49,9 @@ export function ResearcherPublicationDraft() {
       .then((result) => {
         if (active) {
           setPublication(result);
-          setKeywordsText(result.keywords.join(", "));
           setForm({
             ...result,
+            doi: result.doi ?? "",
             areaIds: (result.areas ?? []).map(({ area }) => area.id),
             publicationDate: result.publicationDate.slice(0, 10),
           });
@@ -77,19 +79,15 @@ export function ResearcherPublicationDraft() {
     setMessage("");
     try {
       const editing = Boolean(publication);
-      const keywords = keywordsText
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean);
-      const input = editing
-        ? {
-            title: form.title,
-            abstract: form.abstract,
-            venue: form.venue,
-            keywords,
-            areaIds: form.areaIds,
-          }
-        : { ...form, keywords };
+      const input = {
+        title: form.title,
+        abstract: form.abstract,
+        venue: form.venue,
+        doi: form.doi || null,
+        areaIds: form.areaIds,
+        publicationDate: form.publicationDate,
+        ...(!editing ? { type: form.type, keywords: [] } : {}),
+      };
       const result = await api<Publication>(
         `/researcher/publications${publication ? `/${publication.id}` : ""}`,
         { method: editing ? "PUT" : "POST", body: JSON.stringify(input) },
@@ -131,8 +129,8 @@ export function ResearcherPublicationDraft() {
               <h2>Publication metadata</h2>
               <p>
                 Save a title and a short description for your draft. To submit
-                it for review, include at least one keyword, a research area,
-                and a processed PDF.
+                it for review, choose a research area and include a processed
+                PDF.
               </p>
               {!editable && (
                 <p>
@@ -185,12 +183,39 @@ export function ResearcherPublicationDraft() {
                   />
                 </label>
                 <label>
-                  Keywords (comma-separated)
+                  DOI (optional)
                   <input
-                    value={keywordsText}
-                    onChange={(event) => setKeywordsText(event.target.value)}
+                    value={form.doi}
+                    onChange={(event) =>
+                      setForm({ ...form, doi: event.target.value })
+                    }
                   />
+                  {fieldErrors.doi?.[0] && (
+                    <span className="field-error">{fieldErrors.doi[0]}</span>
+                  )}
                 </label>
+                <DoiLookup
+                  initialDoi={form.doi}
+                  onApply={(metadata) =>
+                    setForm((current) => ({
+                      ...current,
+                      doi: metadata.doi,
+                      ...(metadata.title ? { title: metadata.title } : {}),
+                      ...(metadata.abstract
+                        ? { abstract: metadata.abstract }
+                        : {}),
+                      ...(metadata.venue ? { venue: metadata.venue } : {}),
+                      ...(metadata.publicationDate &&
+                      /^\d{4}-\d{2}-\d{2}$/.test(metadata.publicationDate) &&
+                      !Number.isNaN(Date.parse(metadata.publicationDate)) &&
+                      new Date(metadata.publicationDate)
+                        .toISOString()
+                        .slice(0, 10) === metadata.publicationDate
+                        ? { publicationDate: metadata.publicationDate }
+                        : {}),
+                    }))
+                  }
+                />
                 <label>
                   Primary research area
                   <select
@@ -214,22 +239,22 @@ export function ResearcherPublicationDraft() {
                     <span className="field-error">{areas.error}</span>
                   )}
                 </label>
-                {!publication && (
-                  <div className="draft-metadata-grid">
-                    <label>
-                      Publication date
-                      <input
-                        type="date"
-                        required
-                        value={form.publicationDate}
-                        onChange={(event) =>
-                          setForm({
-                            ...form,
-                            publicationDate: event.target.value,
-                          })
-                        }
-                      />
-                    </label>
+                <div className="draft-metadata-grid">
+                  <label>
+                    Publication date
+                    <input
+                      type="date"
+                      required
+                      value={form.publicationDate}
+                      onChange={(event) =>
+                        setForm({
+                          ...form,
+                          publicationDate: event.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  {!publication && (
                     <label>
                       Publication type
                       <select
@@ -252,8 +277,8 @@ export function ResearcherPublicationDraft() {
                         ))}
                       </select>
                     </label>
-                  </div>
-                )}
+                  )}
+                </div>
               </fieldset>
               {editable && (
                 <button className="button" disabled={busy}>

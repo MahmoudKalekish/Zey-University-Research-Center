@@ -72,14 +72,6 @@ export function createPublicationLifecycleService(
             422,
             "Add a title (at least 3 characters) and a short description (at least 20 characters).",
           );
-        if (
-          new Set(
-            publication.keywords
-              .map((s) => s.trim().toLowerCase())
-              .filter(Boolean),
-          ).size < 1
-        )
-          throw new HttpError(422, "Enter at least one keyword.");
         if (!publication._count.areas || !publication._count.authors)
           throw new HttpError(
             422,

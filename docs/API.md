@@ -1,5 +1,8 @@
 # REST API
 
+> December 2026 update: account email verification, researcher/project numbers, managed dropdowns, reviewed project submissions and SMTP setup supersede the older flows below. See [Feedback fixes and testing](FEEDBACK_FIXES_AND_TESTING.md) for the current migration/setup steps and verification status.
+
+
 Local base URL: `http://localhost:4000/api`. JSON is used except for PDF multipart uploads and PDF streaming. Protected routes require `Authorization: Bearer <jwt>`. Errors use `{ "message": "...", "errors"?: ... }` with appropriate 400/401/403/404/409/422/500 status codes.
 
 ## Authentication

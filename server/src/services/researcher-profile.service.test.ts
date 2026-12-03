@@ -42,6 +42,7 @@ describe("researcher account provisioning", () => {
       id: "profile",
       userId: user.id,
       biography: "Existing biography",
+      email: "new@zurc.test",
     };
     researcher.findUnique.mockResolvedValue(linked);
     expect(await ensureResearcherProfile(tx, user)).toBe(linked);

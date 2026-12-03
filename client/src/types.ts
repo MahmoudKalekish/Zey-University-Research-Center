@@ -13,11 +13,14 @@ export type Area = {
 };
 export type Researcher = {
   id: string;
+  demoData?: boolean;
   name: string;
   slug: string;
   biography: string;
   position: string;
-  email: string;
+  email?: string | null;
+  researcherNumber?: string;
+  orcid?: string | null;
   affiliation: string;
   photoUrl?: string;
   interests: string[];
@@ -26,6 +29,10 @@ export type Researcher = {
 };
 export type Project = {
   id: string;
+  demoData?: boolean;
+  projectNumber?: string;
+  reviewStatus?: string;
+  reviewNote?: string | null;
   title: string;
   slug: string;
   description: string;
@@ -40,6 +47,8 @@ export type Project = {
   _count?: Record<string, number>;
 };
 export type Publication = {
+  demoData?: boolean;
+  contributorNames?: string[];
   workflowStatus: WorkflowStatus;
   reviewNote?: string | null;
   document?: Pick<

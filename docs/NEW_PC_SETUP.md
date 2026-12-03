@@ -1,5 +1,8 @@
 # ZURC — installation on another PC
 
+> December 2026 update: account email verification, researcher/project numbers, managed dropdowns, reviewed project submissions and SMTP setup supersede the older flows below. See [Feedback fixes and testing](FEEDBACK_FIXES_AND_TESTING.md) for the current migration/setup steps and verification status.
+
+
 This guide runs React and Express on the host PC, and PostgreSQL 16 and Ollama in Docker Desktop. It does not containerize the frontend/backend. Internet is needed for cloning, npm packages, Docker images and the initial model download; document analysis then runs locally.
 
 ## 1. Install prerequisites

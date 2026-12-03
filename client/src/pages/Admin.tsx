@@ -1,3 +1,5 @@
+import { MailQueue } from "../components/MailQueue";
+import { CatalogManagement } from "../components/CatalogManagement";
 import { ResearcherApplicationReview } from "../components/ResearcherApplicationReview";
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
@@ -14,6 +16,7 @@ import {
   LogOut,
   Plus,
   Trash2,
+  Mail,
 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { api } from "../services/api";
@@ -43,7 +46,7 @@ export function Admin() {
     [editing, setEditing] = useState<any | null>(null),
     [pendingDelete, setPendingDelete] = useState<any | null>(null);
   useEffect(() => {
-    if (user?.role !== "ADMIN" || active === "researcher-applications") return;
+    if (user?.role !== "ADMIN" || (active === "researcher-applications" || active === "catalog-options" || active === "mail-queue")) return;
     setBusy(true);
     setError("");
     api<any>(active === "dashboard" ? "/admin/stats" : `/admin/${active}`)
@@ -80,6 +83,8 @@ export function Admin() {
             <LayoutDashboard />
             Overview
           </button>
+          <button className={active === "mail-queue" ? "active" : ""} onClick={()=>setActive("mail-queue")}><Mail />Email delivery</button>
+          <button className={active === "catalog-options" ? "active" : ""} onClick={()=>setActive("catalog-options")}><Library />Dropdown choices</button>
           {sections.map(([k, n, I]: any) => (
             <button
               key={k}
@@ -103,6 +108,8 @@ export function Admin() {
             <h1>
               {active === "dashboard"
                 ? "Overview"
+                : active === "catalog-options" ? "Dropdown choices"
+                : active === "mail-queue" ? "Email delivery"
                 : String(
                     sections.find((x) => x[0] === active)?.[1] || "Management",
                   )}
@@ -110,14 +117,14 @@ export function Admin() {
           </div>
           {active !== "dashboard" &&
             active !== "messages" &&
-            active !== "researcher-applications" && (
+            active !== "researcher-applications" && active !== "catalog-options" && active !== "mail-queue" && (
               <button className="button small" onClick={() => setEditing({})}>
                 <Plus />
                 Add record
               </button>
             )}
         </header>
-        {active === "researcher-applications" ? (
+        {active === "mail-queue" ? <MailQueue /> : active === "catalog-options" ? <CatalogManagement /> : active === "researcher-applications" ? (
           <ResearcherApplicationReview />
         ) : busy ? (
           <Loading />
@@ -162,6 +169,7 @@ export function Admin() {
                           {x.title || x.name || `${x.firstName} ${x.lastName}`}
                         </strong>
                         <small>{x.email || x.slug}</small>
+                        {(x.researcherNumber || x.projectNumber) && <small>{x.researcherNumber || x.projectNumber}</small>}
                       </td>
                       <td>
                         {x.position || x.type || x.role || x.subject || "—"}
@@ -175,6 +183,8 @@ export function Admin() {
                       </td>
                       <td>
                         <BadgeText x={x} />
+                        {active === "users" && <small>{x.emailVerifiedAt ? "Email verified" : "Email verification pending"}</small>}
+                        {active === "projects" && <><small>{x.reviewStatus}</small>{x.reviewStatus === "PENDING" && <ProjectReview id={x.id} onReviewed={saved=>setItems(old=>old.map(p=>p.id===saved.id?saved:p))} />}</>}
                       </td>
                       <td className="table-actions">
                         <button
@@ -268,4 +278,10 @@ function BadgeText({ x }: { x: any }) {
         : x.workflowStatus?.replaceAll("_", " ") || x.status || "Active"}
     </span>
   );
+}
+
+function ProjectReview({id,onReviewed}:{id:string;onReviewed:(item:any)=>void}) {
+ const [note,setNote]=useState(""); const [busy,setBusy]=useState(false); const [error,setError]=useState("");
+ async function review(decision:string){setBusy(true);setError("");try{onReviewed(await api(`/admin/projects/${id}/review`,{method:"POST",body:JSON.stringify({decision,note})}));}catch(e){setError(e instanceof Error?e.message:"Review failed");}finally{setBusy(false);}}
+ return <div><label>Review note<input value={note} onChange={e=>setNote(e.target.value)} minLength={5} maxLength={2000}/></label><button type="button" disabled={busy||note.trim().length<5} onClick={()=>void review("APPROVED")}>Approve</button><button type="button" disabled={busy||note.trim().length<5} onClick={()=>void review("REJECTED")}>Reject</button>{error&&<p role="alert">{error}</p>}</div>;
 }

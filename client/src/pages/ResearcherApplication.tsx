@@ -1,3 +1,4 @@
+import { CatalogSelect } from "../components/CatalogSelect";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
@@ -14,7 +15,7 @@ export function ResearcherApplication() {
       <PageHero
         eyebrow="Researcher access"
         title="Apply to become a researcher"
-        text="Tell the center about your affiliation, research plan, and what you intend to contribute."
+        text="Select your institution, department or program, and primary research area for administrator review."
       />
       <Container className="draft-layout">
         {loading ? (
@@ -43,6 +44,8 @@ export function ResearcherApplication() {
 function ApplicationForm({ email }: { email: string }) {
   const status = useFetch<Status | null>("/researcher-applications/me");
   const areas = useFetch<Area[]>("/areas");
+  const [institution, setInstitution] = useState("");
+  const [department, setDepartment] = useState("");
   const [submitted, setSubmitted] = useState<Status>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,10 +63,7 @@ function ApplicationForm({ email }: { email: string }) {
           body: JSON.stringify({
             ...data,
             consent: form.has("consent"),
-            keywords: data
-              .keywords!.split(",")
-              .map((s) => s.trim())
-              .filter(Boolean),
+            institution, department, keywords: [],
           }),
         }),
       );
@@ -92,7 +92,7 @@ function ApplicationForm({ email }: { email: string }) {
         </h2>
         <p>
           {current.status === "PENDING"
-            ? "An administrator will verify your institutional affiliation and review your proposal. Check this page for your status."
+            ? "An administrator will verify your institutional affiliation and review your application. Check this page for your status."
             : current.status === "REJECTED"
               ? "Contact the center if you need help with the decision."
               : "Your researcher workspace will be available shortly."}
@@ -116,11 +116,11 @@ function ApplicationForm({ email }: { email: string }) {
       </label>
       <label>
         University or institution
-        <input name="institution" required minLength={3} maxLength={150} />
+        <CatalogSelect kind="INSTITUTION" value={institution} required onChange={value=>{setInstitution(value);setDepartment("");}} />
       </label>
       <label>
         Department or program
-        <input name="department" required minLength={2} maxLength={150} />
+        <CatalogSelect kind="DEPARTMENT" value={department} parentValue={institution} required onChange={setDepartment} />
       </label>
       <label>
         Institutional email
@@ -137,7 +137,7 @@ function ApplicationForm({ email }: { email: string }) {
         This is your account email. Apply using an account registered with your
         institution-issued email.
       </p>
-      <h2>Research plan</h2>
+      <h2>Research classification</h2>
       <label>
         Primary research area
         <select name="areaId" required defaultValue="">
@@ -150,51 +150,6 @@ function ApplicationForm({ email }: { email: string }) {
             </option>
           ))}
         </select>
-      </label>
-      <label>
-        What do you want to research or submit?
-        <textarea
-          name="proposal"
-          required
-          minLength={80}
-          maxLength={2000}
-          rows={4}
-        />
-        <small>
-          At least 80 characters. Describe the topic, objective, and approach.
-        </small>
-      </label>
-      <label>
-        What work or study are you doing now?
-        <textarea
-          name="experience"
-          required
-          minLength={40}
-          maxLength={1600}
-          rows={3}
-        />
-        <small>At least 40 characters. Include relevant experience.</small>
-      </label>
-      <label>
-        Who will benefit and how?
-        <textarea
-          name="benefit"
-          required
-          minLength={40}
-          maxLength={1600}
-          rows={3}
-        />
-        <small>At least 40 characters. Explain the expected benefit.</small>
-      </label>
-      <label>
-        Research keywords
-        <input
-          name="keywords"
-          required
-          maxLength={500}
-          placeholder="e.g. digital twins, sensing, urban planning"
-        />
-        <small>Enter 3–8 distinct keywords separated by commas.</small>
       </label>
       <label className="check-field">
         <input type="checkbox" name="consent" required /> I confirm these

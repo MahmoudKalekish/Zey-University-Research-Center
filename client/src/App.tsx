@@ -1,3 +1,5 @@
+import { ResearcherProject } from "./pages/ResearcherProject";
+import { VerifyEmail } from "./pages/VerifyEmail";
 import { ResearcherApplication } from "./pages/ResearcherApplication";
 import { Routes, Route } from "react-router-dom";
 import { PublicLayout } from "./layouts/PublicLayout";
@@ -70,8 +72,10 @@ export default function App() {
           element={<ResearcherApplication />}
         />
         <Route path="contact" element={<Contact />} />
+        <Route path="verify-email" element={<VerifyEmail />} />
         <Route path="login" element={<AuthPage />} />
         <Route path="register" element={<AuthPage register />} />
+        <Route path="researcher/projects/new" element={<ResearcherProject />} />
         <Route path="researcher" element={<ResearcherSpace />} />
         <Route
           path="researcher/publications/new"

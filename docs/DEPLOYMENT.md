@@ -1,5 +1,8 @@
 # ZURC deployment: Netlify frontend and one Ubuntu server
 
+> December 2026 update: account email verification, researcher/project numbers, managed dropdowns, reviewed project submissions and SMTP setup supersede the older flows below. See [Feedback fixes and testing](FEEDBACK_FIXES_AND_TESTING.md) for the current migration/setup steps and verification status.
+
+
 Prepared 3 October 2026. This is a deployment guide and configuration, not a record of a completed remote deployment. You need a Netlify account, access to a server, and an API hostname. No provider account, server, payment or DNS record has been created by this change.
 
 ## Architecture

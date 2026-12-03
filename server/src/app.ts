@@ -1,3 +1,6 @@
+import { mailAdminRouter } from "./routes/mail-admin.routes.js";
+import { projectSubmissionRouter, projectReviewRouter } from "./routes/project-submission.routes.js";
+import { catalogRouter, catalogAdminRouter } from "./routes/catalog.routes.js";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -42,12 +45,13 @@ app.use("/api/auth", authRouter);
 app.use("/api/researcher-applications", researcherApplicationRouter);
 app.use("/api/admin/researcher-applications", researcherApplicationAdminRouter);
 app.use("/api/publications", publicationDocumentRouter);
-app.use("/api/admin", adminPublicationDocumentRouter, adminRouter);
+app.use("/api/admin", catalogAdminRouter, mailAdminRouter, projectReviewRouter, adminPublicationDocumentRouter, adminRouter);
 app.use(
   "/api/researcher",
+  projectSubmissionRouter,
   researcherPublicationDocumentRouter,
   researcherRouter,
 );
-app.use("/api", publicRouter);
+app.use("/api", catalogRouter, publicRouter);
 app.use(notFound);
 app.use(errorHandler);

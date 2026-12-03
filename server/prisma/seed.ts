@@ -289,14 +289,14 @@ async function main() {
     researchers.push(
       await p.researcher.create({
         data: {
+          demoData: true,
           name,
           slug: slug(name),
           position,
           biography,
-          email,
+          email: i === 0 ? researcherUser.email : email,
           affiliation,
           interests,
-          orcid: `0000-0002-${String(1000 + i)}-${String(7000 + i)}`,
           userId:
             i === 0
               ? researcherUser.id
@@ -400,6 +400,7 @@ async function main() {
     projects.push(
       await p.project.create({
         data: {
+          demoData: true,
           title,
           slug: slug(title),
           description,
@@ -716,6 +717,7 @@ async function main() {
     ] as any;
     await p.publication.create({
       data: {
+        demoData: true,
         title,
         workflowStatus: "PUBLISHED",
         publishedAt: new Date(),
@@ -727,8 +729,6 @@ async function main() {
           ? PublicationType.THESIS
           : publicationTypes[i % publicationTypes.length]!,
         publicationDate: new Date(2021 + (i % 6), 11 - (i % 8), 12),
-        doi: `10.5555/cru.${2024 + i}.${100 + i}`,
-        externalUrl: "https://doi.org/10.5555/demo",
         featured: i < 4,
         projectId: projects[pid]!.id,
         areas: { create: aids.map((x: number) => ({ areaId: areas[x]!.id })) },

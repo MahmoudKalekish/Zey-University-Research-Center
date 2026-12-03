@@ -1,3 +1,5 @@
+import { assertCatalogSelections } from "../services/catalog.service.js";
+import { queueResearcherNumber } from "../services/mail.service.js";
 import { requestLimit } from "../middleware/request-limit.js";
 import { Router } from "express";
 import type { Prisma } from "@prisma/client";
@@ -24,18 +26,7 @@ const applicationInput = z
       .max(254)
       .transform((s) => s.toLowerCase()),
     areaId: z.string().min(1).max(64),
-    proposal: z.string().trim().min(80).max(2000),
-    experience: z.string().trim().min(40).max(1600),
-    benefit: z.string().trim().min(40).max(1600),
-    keywords: z
-      .array(z.string().trim().min(2).max(60))
-      .min(3)
-      .max(8)
-      .transform((values) => [...new Set(values.map((s) => s.toLowerCase()))])
-      .refine(
-        (values) => values.length >= 3,
-        "Enter at least three distinct keywords.",
-      ),
+    keywords: z.array(z.string().trim().min(2).max(60)).max(8).default([]),
     consent: z.literal(true),
   })
   .strict();
@@ -74,6 +65,7 @@ researcherApplicationRouter.post(
   asyncHandler(async (req, res) => {
     const { consent, ...data } = applicationInput.parse(req.body);
     void consent;
+    await assertCatalogSelections({ ...data, areaIds: [data.areaId] });
     const applicant = req.user!;
     if (data.institutionalEmail !== applicant.email.toLowerCase())
       throw new HttpError(
@@ -101,6 +93,10 @@ researcherApplicationRouter.post(
       await prisma.researcherApplication.create({
         data: {
           ...data,
+          // Retain historical columns without asking new applicants for prose.
+          proposal: "",
+          experience: "",
+          benefit: "",
           // Retain compatibility with databases that still have this required column.
           institutionalReference: "",
           userId: applicant.id,
@@ -144,9 +140,6 @@ researcherApplicationAdminRouter.get(
               { department: contains },
               { institutionalEmail: contains },
               { applicantEmail: contains },
-              { proposal: contains },
-              { benefit: contains },
-              { experience: contains },
               { area: { name: contains } },
               {
                 user: { OR: [{ firstName: contains }, { lastName: contains }] },
@@ -161,7 +154,7 @@ researcherApplicationAdminRouter.get(
         take: 20,
         skip: (query.page - 1) * 20,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        omit: { institutionalReference: true },
+        omit: { institutionalReference: true, proposal: true, experience: true, benefit: true },
         include: {
           area: { select: { name: true } },
           user: { select: { firstName: true, lastName: true, email: true } },
@@ -202,6 +195,7 @@ researcherApplicationAdminRouter.post(
             id: application.userId,
             email: application.applicantEmail,
             active: true,
+            emailVerifiedAt: { not: null },
             role: "VISITOR",
           },
           data: { role: "RESEARCHER" },
@@ -215,6 +209,7 @@ researcherApplicationAdminRouter.post(
           where: { id: application.userId },
         });
         const profile = await ensureResearcherProfile(tx, user);
+        await queueResearcherNumber(tx, user.email, profile.researcherNumber);
         await tx.researcher.update({
           where: { id: profile.id },
           data: {

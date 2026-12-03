@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { Container } from "../components/ui";
 import { useToast } from "../components/Toast";
-import { ApiError } from "../services/api";
+import { ApiError, api } from "../services/api";
 export function AuthPage({ register = false }: { register?: boolean }) {
   const nav = useNavigate(),
     auth = useAuth(),
@@ -15,6 +15,9 @@ export function AuthPage({ register = false }: { register?: boolean }) {
     email: "",
     password: "",
   });
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [resendEmail, setResendEmail] = useState("");
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState(false);
@@ -24,7 +27,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
     setError("");
     setFieldErrors({});
     try {
-      if (register) await auth.register(form);
+      if (register) { await auth.register(form); setPending(true); return; }
       else await auth.login(form.email, form.password);
       toast.success(
         register
@@ -40,6 +43,13 @@ export function AuthPage({ register = false }: { register?: boolean }) {
       setBusy(false);
     }
   }
+  async function resend() {
+    setBusy(true); setError(""); setNotice("");
+    try { const result = await api<{message:string}>("/auth/resend-verification", {method:"POST",body:JSON.stringify({email: resendEmail || form.email})}); setNotice(result.message); }
+    catch(e) { setError(e instanceof Error ? e.message : "Could not request verification."); }
+    finally { setBusy(false); }
+  }
+  if (pending) return <Container><section className="form-card" style={{margin:"3rem auto",maxWidth:600}}><h1>Check your email</h1><p>We queued a verification link for {form.email}. Verify your email before signing in. Check your spam folder too.</p><button className="button" disabled={busy} onClick={() => void resend()}>Resend verification email</button>{notice && <p role="status">{notice}</p>}{error && <p role="alert">{error}</p>}<p><Link to="/login">Go to sign in</Link></p></section></Container>;
   return (
     <section className="auth-page">
       <Container>
@@ -88,9 +98,10 @@ export function AuthPage({ register = false }: { register?: boolean }) {
             </div>
           )}
           <label>
-            Email address
+            {register ? "Email address" : "Email address or researcher ID"}
             <input
-              type="email"
+              type={register ? "email" : "text"}
+              autoComplete="username"
               required
               aria-invalid={Boolean(fieldErrors.email?.length)}
               value={form.email}
@@ -137,6 +148,16 @@ export function AuthPage({ register = false }: { register?: boolean }) {
             </Link>
           </p>
         </form>
+        {!register && (
+          <section className="form-card verification-help">
+            <h3>Need to verify your email?</h3>
+            <label>Account email
+              <input type="email" value={resendEmail} onChange={event => setResendEmail(event.target.value)} placeholder="you@university.edu" />
+            </label>
+            <button type="button" className="button ghost" disabled={busy || !resendEmail.trim()} onClick={() => void resend()}>Send verification email</button>
+            {notice && <p role="status">{notice}</p>}
+          </section>
+        )}
       </Container>
     </section>
   );

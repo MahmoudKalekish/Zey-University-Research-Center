@@ -1,15 +1,63 @@
 import type { Request, Response } from "express";
+import { ProjectStatus, PublicationType } from "@prisma/client";
 import { prisma } from "../config/db.js";
 import { requirePublicationDocumentAccess } from "../services/publication-access.service.js";
 import { HttpError, pageMeta } from "../utils/http.js";
+const privateResearcherFields = {
+  userId: true,
+  email: true,
+  researcherNumber: true,
+} as const;
+const privateProjectFields = {
+  submitterId: true,
+  submissionKey: true,
+  submissionFingerprint: true,
+  submissionPayloadHash: true,
+  reviewNote: true,
+} as const;
 const privatePublicationFields = {
   pdfUrl: true,
   reviewNote: true,
   authorAttestedAt: true,
 } as const;
+function queryText(req: Request, key: string): string {
+  const value = req.query[key];
+  if (value === undefined) return "";
+  if (typeof value !== "string")
+    throw new HttpError(422, `${key} must be a single string`);
+  return value;
+}
+function queryInteger(
+  req: Request,
+  key: string,
+  fallback: number,
+  max: number,
+): number {
+  if (req.query[key] === undefined) return fallback;
+  const raw = queryText(req, key);
+  const value = Number(raw);
+  if (
+    !/^\d+$/.test(raw) ||
+    !Number.isSafeInteger(value) ||
+    value < 1 ||
+    value > max
+  )
+    throw new HttpError(422, `${key} must be an integer between 1 and ${max}`);
+  return value;
+}
+function queryEnum(
+  req: Request,
+  key: string,
+  values: readonly string[],
+): string {
+  const value = queryText(req, key);
+  if (value && !values.includes(value))
+    throw new HttpError(422, `${key} must be one of: ${values.join(", ")}`);
+  return value;
+}
 const paging = (req: Request) => {
-  const page = Math.max(1, Number(req.query.page) || 1),
-    limit = Math.min(24, Math.max(1, Number(req.query.limit) || 9));
+  const limit = queryInteger(req, "limit", 9, 24);
+  const page = queryInteger(req, "page", 1, Math.floor(2147483647 / limit) + 1);
   return { page, limit, skip: (page - 1) * limit };
 };
 export async function home(_req: Request, res: Response) {
@@ -27,7 +75,7 @@ export async function home(_req: Request, res: Response) {
   ] = await Promise.all([
     prisma.researcher.count({ where: { active: true } }),
     prisma.publication.count({ where: { workflowStatus: "PUBLISHED" } }),
-    prisma.project.count(),
+    prisma.project.count({ where: { reviewStatus: "APPROVED" } }),
     prisma.researchArea.count(),
     prisma.event.findMany({
       where: { published: true, startDate: { gte: now } },
@@ -40,7 +88,8 @@ export async function home(_req: Request, res: Response) {
       take: 3,
     }),
     prisma.project.findMany({
-      where: { featured: true },
+      omit: privateProjectFields,
+      where: { featured: true, reviewStatus: "APPROVED" },
       include: { areas: { include: { area: true } } },
       take: 3,
     }),
@@ -49,7 +98,7 @@ export async function home(_req: Request, res: Response) {
       where: { workflowStatus: "PUBLISHED" },
       include: {
         authors: {
-          include: { researcher: { omit: { userId: true, email: true } } },
+          include: { researcher: { omit: privateResearcherFields } },
         },
         areas: { include: { area: true } },
       },
@@ -57,7 +106,7 @@ export async function home(_req: Request, res: Response) {
       take: 4,
     }),
     prisma.researcher.findMany({
-      omit: { userId: true, email: true },
+      omit: privateResearcherFields,
       where: { active: true },
       include: { areas: { include: { area: true } } },
       take: 4,
@@ -79,7 +128,7 @@ export async function areas(_req: Request, res: Response) {
         _count: {
           select: {
             researchers: true,
-            projects: true,
+            projects: { where: { project: { reviewStatus: "APPROVED" } } },
             publications: {
               where: { publication: { workflowStatus: "PUBLISHED" } },
             },
@@ -92,8 +141,8 @@ export async function areas(_req: Request, res: Response) {
 }
 export async function researchers(req: Request, res: Response) {
   const { page, limit, skip } = paging(req),
-    q = String(req.query.q || ""),
-    area = String(req.query.area || "");
+    q = queryText(req, "q"),
+    area = queryText(req, "area");
   const where: any = {
     active: true,
     AND: [
@@ -111,7 +160,7 @@ export async function researchers(req: Request, res: Response) {
   };
   const [items, total] = await Promise.all([
     prisma.researcher.findMany({
-      omit: { userId: true, email: true },
+      omit: privateResearcherFields,
       where,
       include: {
         areas: { include: { area: true } },
@@ -120,7 +169,7 @@ export async function researchers(req: Request, res: Response) {
             publications: {
               where: { publication: { workflowStatus: "PUBLISHED" } },
             },
-            projects: true,
+            projects: { where: { project: { reviewStatus: "APPROVED" } } },
           },
         },
       },
@@ -135,7 +184,7 @@ export async function researchers(req: Request, res: Response) {
 export async function researcher(req: Request, res: Response) {
   res.json(
     await prisma.researcher.findUniqueOrThrow({
-      omit: { userId: true, email: true },
+      omit: privateResearcherFields,
 
       where: { slug: String(req.params.slug), active: true },
       include: {
@@ -145,16 +194,20 @@ export async function researcher(req: Request, res: Response) {
           include: { publication: { omit: privatePublicationFields } },
           orderBy: { authorOrder: "asc" },
         },
-        projects: { include: { project: true } },
+        projects: {
+          where: { project: { reviewStatus: "APPROVED" } },
+          include: { project: { omit: privateProjectFields } },
+        },
       },
     }),
   );
 }
 export async function projects(req: Request, res: Response) {
   const { page, limit, skip } = paging(req),
-    q = String(req.query.q || ""),
-    status = String(req.query.status || "");
+    q = queryText(req, "q"),
+    status = queryEnum(req, "status", Object.values(ProjectStatus));
   const where: any = {
+    reviewStatus: "APPROVED",
     AND: [
       q
         ? {
@@ -169,11 +222,12 @@ export async function projects(req: Request, res: Response) {
   };
   const [items, total] = await Promise.all([
     prisma.project.findMany({
+      omit: privateProjectFields,
       where,
       include: {
         areas: { include: { area: true } },
         researchers: {
-          include: { researcher: { omit: { userId: true, email: true } } },
+          include: { researcher: { omit: privateResearcherFields } },
         },
         _count: {
           select: { publications: { where: { workflowStatus: "PUBLISHED" } } },
@@ -190,18 +244,19 @@ export async function projects(req: Request, res: Response) {
 export async function project(req: Request, res: Response) {
   res.json(
     await prisma.project.findUniqueOrThrow({
-      where: { slug: String(req.params.slug) },
+      omit: privateProjectFields,
+      where: { slug: String(req.params.slug), reviewStatus: "APPROVED" },
       include: {
         areas: { include: { area: true } },
         researchers: {
-          include: { researcher: { omit: { userId: true, email: true } } },
+          include: { researcher: { omit: privateResearcherFields } },
         },
         publications: {
           where: { workflowStatus: "PUBLISHED" },
           omit: privatePublicationFields,
           include: {
             authors: {
-              include: { researcher: { omit: { userId: true, email: true } } },
+              include: { researcher: { omit: privateResearcherFields } },
             },
           },
         },
@@ -211,12 +266,15 @@ export async function project(req: Request, res: Response) {
 }
 export async function publications(req: Request, res: Response) {
   const { page, limit, skip } = paging(req),
-    q = String(req.query.q || ""),
-    author = String(req.query.author || ""),
-    area = String(req.query.area || ""),
-    type = String(req.query.type || ""),
-    year = Number(req.query.year) || 0,
-    sort = req.query.sort === "oldest" ? "asc" : "desc";
+    q = queryText(req, "q"),
+    author = queryText(req, "author"),
+    area = queryText(req, "area"),
+    type = queryEnum(req, "type", Object.values(PublicationType)),
+    year = queryInteger(req, "year", 0, 9999),
+    sort =
+      queryEnum(req, "sort", ["oldest", "newest"]) === "oldest"
+        ? "asc"
+        : "desc";
   const where: any = {
     workflowStatus: "PUBLISHED",
     AND: [
@@ -235,8 +293,12 @@ export async function publications(req: Request, res: Response) {
       year
         ? {
             publicationDate: {
-              gte: new Date(`${year}-01-01`),
-              lt: new Date(`${year + 1}-01-01`),
+              gte: new Date(
+                `${String(year).padStart(4, "0")}-01-01T00:00:00.000Z`,
+              ),
+              lt: new Date(
+                `${year === 9999 ? "+010000" : String(year + 1).padStart(4, "0")}-01-01T00:00:00.000Z`,
+              ),
             },
           }
         : {},
@@ -248,11 +310,13 @@ export async function publications(req: Request, res: Response) {
       where,
       include: {
         authors: {
-          include: { researcher: { omit: { userId: true, email: true } } },
+          include: { researcher: { omit: privateResearcherFields } },
           orderBy: { authorOrder: "asc" },
         },
         areas: { include: { area: true } },
-        project: true,
+        project: {
+          select: { id: true, slug: true, title: true, reviewStatus: true },
+        },
       },
       skip,
       take: limit,
@@ -260,7 +324,13 @@ export async function publications(req: Request, res: Response) {
     }),
     prisma.publication.count({ where }),
   ]);
-  res.json({ items, meta: pageMeta(page, limit, total) });
+  res.json({
+    items: items.map(({ project, ...item }) => ({
+      ...item,
+      project: project?.reviewStatus === "APPROVED" ? project : null,
+    })),
+    meta: pageMeta(page, limit, total),
+  });
 }
 export async function publication(req: Request, res: Response) {
   const record = await prisma.publication.findUniqueOrThrow({
@@ -268,11 +338,13 @@ export async function publication(req: Request, res: Response) {
     where: { slug: String(req.params.slug), workflowStatus: "PUBLISHED" },
     include: {
       authors: {
-        include: { researcher: { omit: { userId: true, email: true } } },
+        include: { researcher: { omit: privateResearcherFields } },
         orderBy: { authorOrder: "asc" },
       },
       areas: { include: { area: true } },
-      project: true,
+      project: {
+        select: { id: true, slug: true, title: true, reviewStatus: true },
+      },
       document: {
         select: {
           id: true,
@@ -284,7 +356,7 @@ export async function publication(req: Request, res: Response) {
       },
     },
   });
-  const { document, ...metadata } = record;
+  const { document, project, ...metadata } = record;
   const ready = document?.status === "READY";
   let allowed = false;
   if (ready && req.user && req.user.role !== "VISITOR") {
@@ -298,6 +370,7 @@ export async function publication(req: Request, res: Response) {
   }
   res.set("Cache-Control", "private, no-store").json({
     ...metadata,
+    project: project?.reviewStatus === "APPROVED" ? project : null,
     document: allowed ? document : null,
     documentRestricted: ready && !allowed,
     documentCapabilities: {

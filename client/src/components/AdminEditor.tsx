@@ -1,3 +1,5 @@
+import { DoiLookup } from "./DoiLookup";
+import { CatalogSelect } from "./CatalogSelect";
 import { PasswordInput } from "./PasswordInput";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
@@ -49,12 +51,7 @@ const common: Record<string, Field[]> = {
     { key: "position", label: "Position", required: true },
     { key: "affiliation", label: "Affiliation", required: true },
     { key: "biography", label: "Biography", type: "textarea", required: true },
-    { key: "orcid", label: "ORCID" },
-    {
-      key: "interests",
-      label: "Research interests (one per line)",
-      type: "lines",
-    },
+    { key: "orcid", label: "ORCID (optional, self-reported)" },
     { key: "areaIds", label: "Research areas", type: "areas" },
   ],
   projects: [
@@ -81,6 +78,7 @@ const common: Record<string, Field[]> = {
   ],
   publications: [
     { key: "title", label: "Title", required: true },
+    { key: "contributorNames", label: "Complete published author byline (one name per line, optional)", type: "lines" },
     { key: "abstract", label: "Abstract", type: "textarea", required: true },
     { key: "publicationDate", label: "Date", type: "date", required: true },
     { key: "venue", label: "Journal / conference", required: true },
@@ -98,7 +96,6 @@ const common: Record<string, Field[]> = {
         "DATASET",
       ],
     },
-    { key: "keywords", label: "Keywords (one per line)", type: "lines" },
     { key: "externalUrl", label: "External URL", type: "url" },
     { key: "projectId", label: "Project", type: "project" },
     { key: "areaIds", label: "Research areas", type: "areas" },
@@ -169,7 +166,10 @@ export function AdminEditor({
 }) {
   const [form, setForm] = useState<any>(() => ({
     ...item,
+    ...(entity === "publications" && !item ? { keywords: [] } : {}),
+    ...(entity === "researchers" && !item ? { interests: [] } : {}),
     areaIds: item?.areas?.map((entry: { areaId: string }) => entry.areaId),
+    researcherIds: item?.researchers?.map((entry: { researcherId: string }) => entry.researcherId),
     authorIds: item?.authors?.map(
       (entry: { researcherId: string }) => entry.researcherId,
     ),
@@ -217,6 +217,15 @@ export function AdminEditor({
     setError("");
     setFieldErrors({});
     const data = { ...form };
+    if (entity === "publications") {
+      if (item) delete data.keywords;
+      else data.keywords = [];
+    }
+    if (entity === "researchers") {
+      if (item) delete data.interests;
+      else data.interests = [];
+      if (item?.userId) delete data.email;
+    }
     for (const f of fields) {
       if (f.type === "select" && data[f.key] === undefined)
         data[f.key] = f.options?.[0];
@@ -312,7 +321,12 @@ export function AdminEditor({
                     <textarea
                       rows={f.type === "lines" ? 3 : 5}
                       required={f.required}
-                      readOnly={f.readOnly}
+                      readOnly={
+                        f.readOnly ||
+                        (entity === "researchers" &&
+                          f.key === "email" &&
+                          Boolean(item?.userId))
+                      }
                       aria-invalid={Boolean(fieldErrors[f.key]?.length)}
                       value={
                         Array.isArray(form[f.key])
@@ -322,6 +336,14 @@ export function AdminEditor({
                       onChange={(e) =>
                         setForm({ ...form, [f.key]: e.target.value })
                       }
+                    />
+                  ) : entity === "researchers" &&
+                    ["position", "affiliation"].includes(f.key) ? (
+                    <CatalogSelect
+                      kind={f.key === "position" ? "POSITION" : "INSTITUTION"}
+                      value={form[f.key] || ""}
+                      required={f.required}
+                      onChange={(value) => setForm({ ...form, [f.key]: value })}
                     />
                   ) : f.type === "select" ? (
                     <select
@@ -404,7 +426,12 @@ export function AdminEditor({
                     <input
                       type={f.type || "text"}
                       required={f.required}
-                      readOnly={f.readOnly}
+                      readOnly={
+                        f.readOnly ||
+                        (entity === "researchers" &&
+                          f.key === "email" &&
+                          Boolean(item?.userId))
+                      }
                       aria-invalid={Boolean(fieldErrors[f.key]?.length)}
                       value={
                         Array.isArray(form[f.key])
@@ -428,6 +455,31 @@ export function AdminEditor({
                   )}
                 </label>
               ))}
+            {entity === "publications" && !metadataLocked && (
+              <DoiLookup
+                initialDoi={form.doi || ""}
+                onApply={(metadata) =>
+                  setForm((current: Record<string, unknown>) => ({
+                    ...current,
+                    doi: metadata.doi,
+                    externalUrl: metadata.externalUrl,
+                    ...(metadata.title ? { title: metadata.title } : {}),
+                    ...(metadata.abstract
+                      ? { abstract: metadata.abstract }
+                      : {}),
+                    ...(metadata.venue ? { venue: metadata.venue } : {}),
+                    ...(metadata.publicationDate &&
+                    /^\d{4}-\d{2}-\d{2}$/.test(metadata.publicationDate) &&
+                    !Number.isNaN(Date.parse(metadata.publicationDate)) &&
+                    new Date(metadata.publicationDate)
+                      .toISOString()
+                      .slice(0, 10) === metadata.publicationDate
+                      ? { publicationDate: metadata.publicationDate }
+                      : {}),
+                  }))
+                }
+              />
+            )}
           </fieldset>
           <footer>
             {entity === "messages" && item?.email && (

@@ -61,6 +61,17 @@ function Catalog<T>({
 }) {
   const [params, setParams] = useSearchParams();
   const q = params.get("q") || "";
+  const currentYear = new Date().getFullYear();
+  const selectedYear = Number(params.get("year"));
+  const years = Array.from({ length: 101 }, (_, i) => currentYear - i);
+  if (
+    Number.isInteger(selectedYear) &&
+    selectedYear >= 1 &&
+    selectedYear <= 9999 &&
+    !years.includes(selectedYear)
+  )
+    years.push(selectedYear);
+  years.sort((a, b) => b - a);
   const { data, loading, error } = useFetch<Page<T>>(`/${kind}?${params}`);
   const { data: filterAreas } = useFetch<Area[]>("/areas");
   const { data: filterResearchers } = useFetch<Page<Researcher>>(
@@ -92,8 +103,10 @@ function Catalog<T>({
               onChange={(e) => update("status", e.target.value)}
             >
               <option value="">All statuses</option>
+              <option value="PLANNED">Planned</option>
               <option value="ACTIVE">Active</option>
               <option value="COMPLETED">Completed</option>
+              <option value="SUSPENDED">Suspended</option>
             </select>
           )}
           {kind === "publications" && (
@@ -128,7 +141,7 @@ function Catalog<T>({
                 aria-label="Year"
               >
                 <option value="">All years</option>
-                {[2026, 2025, 2024, 2023, 2022].map((year) => (
+                {years.map((year) => (
                   <option key={year}>{year}</option>
                 ))}
               </select>
@@ -139,7 +152,10 @@ function Catalog<T>({
                 <option value="">All publication types</option>
                 <option value="JOURNAL_ARTICLE">Journal article</option>
                 <option value="CONFERENCE_PAPER">Conference paper</option>
+                <option value="BOOK_CHAPTER">Book chapter</option>
+                <option value="THESIS">Thesis</option>
                 <option value="REPORT">Report</option>
+                <option value="DATASET">Dataset</option>
               </select>
               <select
                 value={params.get("sort") || ""}
@@ -207,7 +223,7 @@ export function Areas() {
       <PageHero
         eyebrow="Scientific focus"
         title="Our research areas"
-        text="Five complementary areas shape our scientific ambition."
+        text="Explore the research areas that shape our scientific ambition."
       />
       <Container>
         {loading ? (

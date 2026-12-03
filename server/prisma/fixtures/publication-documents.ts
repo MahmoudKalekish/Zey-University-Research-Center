@@ -31,6 +31,7 @@ export async function seedPublicationDocuments(
   ) =>
     database.publication.create({
       data: {
+        demoData: true,
         title,
         slug,
         workflowStatus,

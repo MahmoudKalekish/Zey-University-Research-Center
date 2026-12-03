@@ -1,3 +1,6 @@
+import { lookupDoi } from "../services/doi.service.js";
+import { authenticate, authorize } from "../middleware/auth.js";
+import { z } from "zod";
 import { requestLimit } from "../middleware/request-limit.js";
 import { Router } from "express";
 import * as c from "../controllers/public.controller.js";
@@ -8,6 +11,7 @@ import { globalSearch } from "../services/search.service.js";
 import { askResearchAssistant } from "../services/ai.service.js";
 import { chatSchema } from "../validation/schemas.js";
 export const publicRouter = Router();
+publicRouter.get("/identifiers/doi", authenticate, authorize("RESEARCHER", "ADMIN"), requestLimit(30,60_000), asyncHandler(async(req,res)=>{ const {doi}=z.object({doi:z.string().max(2048)}).parse(req.query); res.json(await lookupDoi(doi)); }));
 publicRouter.get("/home", asyncHandler(c.home));
 publicRouter.get("/areas", asyncHandler(c.areas));
 publicRouter.get("/researchers", asyncHandler(c.researchers));

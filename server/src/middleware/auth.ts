@@ -18,9 +18,11 @@ function verifiedUserId(token: string) {
 async function currentIdentity(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, role: true, active: true },
+    select: { id: true, email: true, role: true, active: true, emailVerifiedAt: true, researcher: {select:{active:true}} },
   });
   if (!user?.active) throw new HttpError(403, "Active account required");
+  if (!user.emailVerifiedAt) throw new HttpError(403, "Email verification required");
+  if(user.role === "RESEARCHER" && !user.researcher?.active) throw new HttpError(403,"Active researcher profile required");
   return { id: user.id, email: user.email, role: user.role };
 }
 export function optionalAuth(

@@ -44,6 +44,9 @@ describe.skipIf(!enabled)(
     const previousStorage = env.PUBLICATION_STORAGE_DIR;
     const previousOllama = env.OLLAMA_URL;
     const tokens: string[] = [];
+    const optionIds: string[] = [];
+    const institutionName = `Acceptance University ${suffix}`;
+    const departmentName = `Engineering ${suffix}`;
     const sessions: string[] = [];
     const paper = createPdf([
       "Introduction\nObjective: Evaluate water sensor leak detection on campus.",
@@ -66,6 +69,13 @@ describe.skipIf(!enabled)(
           },
         })
       ).id;
+      const institution = await prisma.catalogOption.create({
+        data: { kind: "INSTITUTION", value: institutionName },
+      });
+      const department = await prisma.catalogOption.create({
+        data: { kind: "DEPARTMENT", value: departmentName, parentId: institution.id },
+      });
+      optionIds.push(department.id, institution.id);
       for (const role of [
         "ADMIN",
         "RESEARCHER",
@@ -74,7 +84,8 @@ describe.skipIf(!enabled)(
       ] as const) {
         const user = await prisma.user.create({
           data: {
-            email: `${role}-${tokens.length}-${suffix}@zurc.test`,
+            email: `${role.toLowerCase()}-${tokens.length}-${suffix}@zurc.test`,
+            emailVerifiedAt: new Date(),
             passwordHash: "test-only-not-a-login",
             firstName: "Test",
             lastName: role,
@@ -119,6 +130,9 @@ describe.skipIf(!enabled)(
       if (projectId)
         await prisma.project.deleteMany({ where: { id: projectId } });
       await prisma.researchArea.deleteMany({ where: { id: areaId } });
+      // Application approval queues an ID email; clean only this suite's recipients.
+      await prisma.mailMessage.deleteMany({ where: { to: { endsWith: `${suffix}@zurc.test` } } });
+      for (const id of optionIds) await prisma.catalogOption.deleteMany({ where: { id } });
       await prisma.$disconnect();
       env.PUBLICATION_STORAGE_DIR = previousStorage;
       env.OLLAMA_URL = previousOllama;
@@ -127,16 +141,10 @@ describe.skipIf(!enabled)(
     it("requires a complete application, protects the review queue, and grants access only after verification", async () => {
       const body = {
         category: "STUDENT",
-        institution: "Acceptance University",
-        department: "Engineering",
+        institution: institutionName,
+        department: departmentName,
         areaId,
-        proposal:
-          "I will study campus flood monitoring by comparing water level sensors across different locations and publishing the results.",
-        experience:
-          "I am studying engineering and have completed a project on campus data collection and sensor validation.",
-        benefit:
-          "Campus staff can use the research to decide where to place sensors for earlier warnings.",
-        keywords: ["flood monitoring", "sensors", "early warning"],
+        keywords: [],
         consent: true,
       };
       const visitor = await prisma.user.findFirstOrThrow({
@@ -150,7 +158,7 @@ describe.skipIf(!enabled)(
       await request(app)
         .post("/api/researcher-applications")
         .auth(visitorToken, { type: "bearer" })
-        .send({ ...payload, benefit: "" })
+        .send({ ...payload, consent: false })
         .expect(422);
       await request(app)
         .post("/api/researcher-applications")
@@ -173,7 +181,8 @@ describe.skipIf(!enabled)(
       expect(mine.body).toMatchObject({ status: "PENDING" });
       expect(mine.body).not.toHaveProperty("institutionalReference");
       const queue = await request(app)
-        .get("/api/admin/researcher-applications?q=flood%20monitoring")
+        .get("/api/admin/researcher-applications")
+        .query({ q: institutionName })
         .auth(adminToken, { type: "bearer" })
         .expect(200);
       const application = queue.body.items.find(
@@ -223,6 +232,7 @@ describe.skipIf(!enabled)(
           firstName: "Test",
           lastName: "Reader",
           role: "VISITOR",
+          emailVerifiedAt: new Date(),
         },
       });
       tokens.push(another.id);
@@ -241,7 +251,7 @@ describe.skipIf(!enabled)(
             "An original study evaluating campus water sensor leak detection by testing the sensors and reporting their performance.",
           publicationDate: "2026-10-01",
           venue: "ZURC Test",
-          keywords: ["sensors", "leaks", "campus"],
+          keywords: [],
           type: "REPORT",
           areaIds: [areaId],
         })

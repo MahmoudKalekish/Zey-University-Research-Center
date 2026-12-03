@@ -1,3 +1,4 @@
+import { CatalogSelect } from "../components/CatalogSelect";
 import { Navigate, Link } from "react-router-dom";
 import { BookOpen, FolderKanban, Save } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -56,7 +57,8 @@ export function ResearcherSpace() {
           biography: profile.biography,
           position: profile.position,
           affiliation: profile.affiliation,
-          interests: profile.interests,
+          interests: [],
+          orcid: profile.orcid || null,
         }),
       });
       setProfile((current: any) => ({ ...current, ...updated }));
@@ -79,25 +81,15 @@ export function ResearcherSpace() {
         <div className="researcher-dashboard">
           <form className="form-card" onSubmit={save}>
             <h2>Public profile</h2>
+            <p>Your researcher ID: <strong>{profile.researcherNumber}</strong></p>
+            <p>Sign in using this ID or your verified email and your password.</p>
             <label>
               Position
-              <input
-                required
-                value={profile.position}
-                onChange={(e) =>
-                  setProfile({ ...profile, position: e.target.value })
-                }
-              />
+              <CatalogSelect kind="POSITION" required value={profile.position} onChange={value=>setProfile({...profile,position:value})} />
             </label>
             <label>
               Affiliation
-              <input
-                required
-                value={profile.affiliation}
-                onChange={(e) =>
-                  setProfile({ ...profile, affiliation: e.target.value })
-                }
-              />
+              <CatalogSelect kind="INSTITUTION" required value={profile.affiliation} onChange={value=>setProfile({...profile,affiliation:value})} />
             </label>
             <label>
               Biography
@@ -111,21 +103,7 @@ export function ResearcherSpace() {
                 }
               />
             </label>
-            <label>
-              Research interests (comma-separated)
-              <input
-                value={profile.interests.join(", ")}
-                onChange={(e) =>
-                  setProfile({
-                    ...profile,
-                    interests: e.target.value
-                      .split(",")
-                      .map((x: string) => x.trim())
-                      .filter(Boolean),
-                  })
-                }
-              />
-            </label>
+            <label>ORCID iD (optional, self-reported)<input value={profile.orcid || ""} placeholder="0000-0000-0000-0000" onChange={e=>setProfile({...profile,orcid:e.target.value})} /></label>
             <button className="button" disabled={saving}>
               <Save />
               {saving ? "Saving…" : "Save profile"}
@@ -135,13 +113,22 @@ export function ResearcherSpace() {
             <h2>
               <FolderKanban /> My projects
             </h2>
+            <Link className="button small" to="/researcher/projects/new">Submit a project</Link>
             <div className="cards">
               {profile.projects.length ? (
                 profile.projects.map((x: any) => (
-                  <ProjectCard
-                    key={x.project.id}
-                    x={{ ...x.project, researchers: [] }}
-                  />
+                  <div key={x.project.id}>
+                    <p><strong>{x.project.projectNumber}</strong> · {x.project.reviewStatus}</p>
+                    {x.project.reviewNote && <p>{x.project.reviewNote}</p>}
+                    {x.project.reviewStatus === "APPROVED" ? (
+                      <ProjectCard x={{ ...x.project, researchers: [] }} />
+                    ) : (
+                      <article className="card">
+                        <h3>{x.project.title}</h3><p>{x.project.description}</p>
+                        <small>{x.project.reviewStatus === "PENDING" ? "Under administrator review; not yet public." : "Contact the center about the review note before submitting a revision."}</small>
+                      </article>
+                    )}
+                  </div>
                 ))
               ) : (
                 <Empty text="You are not assigned to any projects yet." />

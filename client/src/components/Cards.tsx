@@ -14,7 +14,10 @@ const areaInitials: Record<string, string> = {
 };
 export function AreaCard({ x }: { x: Area }) {
   return (
-    <Link className="card area-card" to={`/research-areas?area=${x.slug}`}>
+    <Link
+      className="card area-card"
+      to={`/publications?area=${encodeURIComponent(x.slug)}`}
+    >
       <div className="icon-mark">
         {areaInitials[x.slug] ??
           x.name
@@ -47,6 +50,7 @@ export function ResearcherCard({ x }: { x: Researcher }) {
       </div>
       <div>
         <h3>{x.name}</h3>
+        {x.demoData && <Badge>Demonstration profile</Badge>}
         <strong>{x.position}</strong>
         <p>{x.affiliation}</p>
         <div className="tags">
@@ -66,6 +70,8 @@ export function ProjectCard({ x }: { x: Project }) {
         <span>{new Date(x.startDate).getFullYear()}</span>
       </div>
       <h3>{x.title}</h3>
+      {x.projectNumber && <small>{x.projectNumber}</small>}
+      {x.demoData && <Badge>Demonstration project</Badge>}
       <p>{x.description}</p>
       <div className="tags">
         {x.areas?.slice(0, 2).map((a) => (
@@ -88,7 +94,8 @@ export function PublicationCard({ x }: { x: Publication }) {
       </div>
       <div>
         <h3>{x.title}</h3>
-        <p>{x.authors?.map((a) => a.researcher.name).join(", ")}</p>
+        {x.demoData && <Badge>Demonstration publication</Badge>}
+        <p>{x.contributorNames?.length ? x.contributorNames.join(", ") : x.authors?.map((a) => a.researcher.name).join(", ")}</p>
         <small>{x.venue}</small>
       </div>
     </Link>
